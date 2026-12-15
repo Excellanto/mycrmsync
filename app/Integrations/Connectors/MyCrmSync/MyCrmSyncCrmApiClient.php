@@ -6,6 +6,7 @@ use App\Models\Contact;
 use App\Models\ContactNote;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Contacts\ContactCategoryService;
 use App\Services\Contacts\ContactService;
 use Illuminate\Support\Collection;
 
@@ -20,12 +21,12 @@ final class MyCrmSyncCrmApiClient
      * @param  array<string, mixed>  $query
      * @return array{0: array<string, mixed>, 1: int}
      */
-    public function listContacts(Tenant $tenant, array $query = []): array
+    public function listContacts(Tenant $tenant, array $query, User $viewer): array
     {
         $limit = min(max((int) ($query['limit'] ?? 20), 1), 100);
         $params = array_merge($query, ['limit' => $limit]);
-        $collection = $this->contacts->searchForTenant($tenant, $params);
-        $total = $this->contacts->countForTenant($tenant->id, $this->contacts->apiListingFilters($params));
+        $collection = $this->contacts->searchForTenant($tenant, $params, $viewer);
+        $total = $this->contacts->countForTenant($tenant->id, $this->contacts->apiListingFilters($params), $viewer);
 
         return [$this->mapper->contactsEnvelope($collection, $total, $limit), 200];
     }
@@ -34,10 +35,10 @@ final class MyCrmSyncCrmApiClient
      * @param  array<string, mixed>  $body
      * @return array{0: array<string, mixed>, 1: int}
      */
-    public function searchContacts(Tenant $tenant, array $body = []): array
+    public function searchContacts(Tenant $tenant, array $body, User $viewer): array
     {
-        $collection = $this->contacts->searchForTenant($tenant, $body);
-        $total = $this->contacts->countForTenant($tenant->id, $this->contacts->apiListingFilters($body));
+        $collection = $this->contacts->searchForTenant($tenant, $body, $viewer);
+        $total = $this->contacts->countForTenant($tenant->id, $this->contacts->apiListingFilters($body), $viewer);
         $limit = min(max((int) ($body['pageLimit'] ?? $body['limit'] ?? 20), 1), 100);
 
         return [$this->mapper->contactsEnvelope($collection, $total, $limit), 200];
@@ -47,11 +48,11 @@ final class MyCrmSyncCrmApiClient
      * @param  array<string, mixed>  $body
      * @return array{0: array<string, mixed>, 1: int}
      */
-    public function matchContacts(Tenant $tenant, array $body = []): array
+    public function matchContacts(Tenant $tenant, array $body, User $viewer): array
     {
         $query = trim((string) ($body['query'] ?? ''));
         $limit = min(max((int) ($body['limit'] ?? 5), 1), 20);
-        $ranked = $this->contacts->matchByName($tenant, $query, $limit);
+        $ranked = $this->contacts->matchByName($tenant, $query, $viewer, $limit);
         $rows = [];
 
         foreach ($ranked['matches'] as $match) {
@@ -76,9 +77,9 @@ final class MyCrmSyncCrmApiClient
      * @param  array<string, mixed>  $body
      * @return array{0: array{success: bool, status: bool, contact: array<string, mixed>}, 1: int}
      */
-    public function createContact(Tenant $tenant, array $body): array
+    public function createContact(Tenant $tenant, array $body, ?User $actor = null): array
     {
-        $contact = $this->contacts->create($tenant->id, $body);
+        $contact = $this->contacts->create($tenant->id, $body, $actor);
 
         return [[
             'success' => true,
@@ -91,10 +92,10 @@ final class MyCrmSyncCrmApiClient
      * @param  array<string, mixed>  $body
      * @return array{0: array{success: bool, status: bool, contact: array<string, mixed>}, 1: int}
      */
-    public function updateContact(Tenant $tenant, string $contactId, array $body): array
+    public function updateContact(Tenant $tenant, string $contactId, array $body, ?User $actor = null): array
     {
         $contact = $this->contacts->findForTenant($tenant->id, $contactId);
-        $updated = $this->contacts->update($contact, $body);
+        $updated = $this->contacts->update($contact, $body, $actor);
 
         return [[
             'success' => true,
@@ -213,11 +214,27 @@ final class MyCrmSyncCrmApiClient
      */
     public function listLocationTags(Tenant $tenant): array
     {
-        $tags = $this->contacts->listDistinctTags($tenant->id);
+        $tags = array_map(fn (array $tag): array => [
+            'id' => $tag['id'],
+            'name' => $tag['name'],
+        ], $this->contacts->listDistinctTags($tenant->id));
 
         return [[
             'tags' => $tags,
             'meta' => ['total' => count($tags)],
+        ], 200];
+    }
+
+    /**
+     * @return array{0: array{categories: list<array{id: int, name: string}>, meta: array{total: int}}, 1: int}
+     */
+    public function listContactCategories(Tenant $tenant): array
+    {
+        $categories = (new ContactCategoryService)->optionsForTenant((int) $tenant->id);
+
+        return [[
+            'categories' => $categories,
+            'meta' => ['total' => count($categories)],
         ], 200];
     }
 

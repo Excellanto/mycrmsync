@@ -79,7 +79,7 @@ class TaskController extends Controller
         }
 
         return response()->json([
-            'contacts' => $this->tasks->searchContacts($tenant, (string) ($data['q'] ?? '')),
+            'contacts' => $this->tasks->searchContacts($tenant, (string) ($data['q'] ?? ''), $user),
         ]);
     }
 
@@ -95,8 +95,10 @@ class TaskController extends Controller
             'contact_name' => ['nullable', 'string', 'max:255'],
             'tenant_id' => ['nullable', 'integer'],
             'assignee_ids' => ['nullable', 'array'],
-            'assignee_ids.*' => ['integer'],
+            'assignee_ids.*' => ['nullable', 'integer'],
             'status' => ['nullable', 'string', 'in:'.implode(',', CrmTask::STATUSES)],
+            'voice_note' => ['nullable', 'file', 'mimetypes:audio/*,video/mp4,video/webm,application/octet-stream,application/ogg', 'max:51200'],
+            'voice_note_duration_sec' => ['nullable', 'integer', 'min:0', 'max:7200'],
         ]);
 
         $tenant = $this->resolveTenant($user, $data['tenant_id'] ?? null);
@@ -124,8 +126,11 @@ class TaskController extends Controller
             'contact_id' => ['nullable', 'string', 'max:191'],
             'contact_name' => ['nullable', 'string', 'max:255'],
             'assignee_ids' => ['nullable', 'array'],
-            'assignee_ids.*' => ['integer'],
+            'assignee_ids.*' => ['nullable', 'integer'],
             'status' => ['nullable', 'string', 'in:'.implode(',', CrmTask::STATUSES)],
+            'voice_note' => ['nullable', 'file', 'mimetypes:audio/*,video/mp4,video/webm,application/octet-stream,application/ogg', 'max:51200'],
+            'voice_note_duration_sec' => ['nullable', 'integer', 'min:0', 'max:7200'],
+            'remove_voice_note' => ['sometimes', 'boolean'],
         ]);
 
         $updated = $this->tasks->update($user, $task, $data);

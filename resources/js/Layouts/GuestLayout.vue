@@ -8,6 +8,10 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    logoClass: {
+        type: String,
+        default: 'h-20 w-20',
+    },
 });
 
 const pageStyle = computed(() =>
@@ -25,7 +29,7 @@ const pageStyle = computed(() =>
     >
         <div>
             <Link href="/">
-                <ApplicationLogo class="h-20 w-20 fill-current text-gray-500" />
+                <ApplicationLogo :class="[logoClass, 'fill-current text-gray-500']" />
             </Link>
         </div>
 

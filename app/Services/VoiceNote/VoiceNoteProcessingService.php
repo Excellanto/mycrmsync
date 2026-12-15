@@ -25,7 +25,7 @@ final class VoiceNoteProcessingService
     public function process(
         Tenant $tenant,
         User $user,
-        string $contactId,
+        ?string $contactId,
         UploadedFile $audio,
         ?string $existingNoteText = null,
     ): array {

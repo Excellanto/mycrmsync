@@ -10,6 +10,7 @@ use App\Models\ContactNote;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\VoiceNote;
+use App\Services\Contacts\ContactCategoryService;
 use App\Services\Contacts\ContactImportService;
 use App\Services\Contacts\ContactReminderService;
 use App\Services\Contacts\ContactService;
@@ -27,6 +28,7 @@ class ContactController extends Controller
 {
     public function __construct(
         private ContactService $contacts,
+        private ContactCategoryService $categories,
         private ContactImportService $contactImport,
         private VoiceNoteAttachmentSerializer $voiceNoteAttachments,
         private ContactReminderService $reminders,
@@ -42,7 +44,8 @@ class ContactController extends Controller
 
         $contacts = $this->contacts->paginateForTenant(
             $tenantId,
-            $request->only(['search', 'assigned_to', 'tag']),
+            $request->only(['search', 'assigned_to', 'tag', 'category_id']),
+            $user,
             20,
         );
 
@@ -60,10 +63,11 @@ class ContactController extends Controller
 
         return Inertia::render('Admin/Contacts/Index', [
             'contacts' => $contacts->through(fn (Contact $contact) => $this->contactPayload($contact)),
-            'filters' => $request->only(['tenant_id', 'search', 'assigned_to', 'tag']),
+            'filters' => $request->only(['tenant_id', 'search', 'assigned_to', 'tag', 'category_id']),
             'tenants' => $user->isMaster() ? $this->myCrmSyncTenants() : null,
             'users' => $usersQuery->get(),
             'tags' => $tags,
+            'categories' => $this->categories->optionsForTenant($tenantId),
             'canCreate' => $user->can('create', Contact::class),
             'canUpdate' => $user->can('contacts.update'),
             'canDelete' => $user->can('contacts.delete'),
@@ -80,7 +84,7 @@ class ContactController extends Controller
         $this->contacts->assertMyCrmSyncTenant($tenant);
 
         $data = $this->validatedContactData($request);
-        $this->contacts->create($tenantId, $data);
+        $this->contacts->create($tenantId, $data, $user);
 
         return redirect()
             ->route('admin.contacts.index', $this->indexQueryParams($request, $tenantId))
@@ -154,7 +158,9 @@ class ContactController extends Controller
         $this->assertContactTenantAccess($request, $contact);
 
         $data = $this->validatedContactData($request);
-        $this->contacts->update($contact, $data);
+        /** @var User $user */
+        $user = Auth::user();
+        $this->contacts->update($contact, $data, $user);
 
         return redirect()
             ->route('admin.contacts.index', $this->indexQueryParams($request, (int) $contact->tenant_id))
@@ -272,7 +278,12 @@ class ContactController extends Controller
      */
     private function contactPayload(Contact $contact): array
     {
-        return $this->mapper->mapContact($contact)->toArray();
+        $contact->loadMissing('category:id,name');
+        $payload = $this->mapper->mapContact($contact)->toArray();
+        $payload['categoryId'] = $contact->contact_category_id !== null ? (string) $contact->contact_category_id : '';
+        $payload['categoryName'] = trim((string) ($contact->category?->name ?? ''));
+
+        return $payload;
     }
 
     /**
@@ -374,6 +385,7 @@ class ContactController extends Controller
             'source' => ['nullable', 'string', 'max:255'],
             'type' => ['nullable', 'string', 'max:255'],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
+            'view_only' => ['sometimes', 'boolean'],
             'city' => ['nullable', 'string', 'max:255'],
             'state' => ['nullable', 'string', 'max:255'],
             'postal_code' => ['nullable', 'string', 'max:50'],
@@ -382,6 +394,7 @@ class ContactController extends Controller
             'website' => ['nullable', 'string', 'max:255'],
             'timezone' => ['nullable', 'string', 'max:100'],
             'tags' => ['nullable'],
+            'contact_category_id' => ['nullable', 'integer'],
         ]);
     }
 
@@ -440,11 +453,11 @@ class ContactController extends Controller
     }
 
     /**
-     * @return array<string, int|string|null>
+     * @return array<string, int|string|list<string>|null>
      */
     private function indexQueryParams(Request $request, int $tenantId): array
     {
-        $params = array_filter($request->only(['search', 'assigned_to', 'tag']));
+        $params = array_filter($request->only(['search', 'assigned_to', 'tag', 'category_id']));
 
         /** @var User $user */
         $user = Auth::user();

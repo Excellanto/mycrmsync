@@ -44,12 +44,21 @@ class CrmTask extends Model
         'external_provider',
         'external_id',
         'sync_error',
+        'voice_note_file_name',
+        'voice_note_storage_path',
+        'voice_note_filetype',
+        'voice_note_mime_type',
+        'voice_note_url',
+        'voice_note_url_long',
+        'voice_note_short_code',
+        'voice_note_duration_sec',
     ];
 
     protected $casts = [
         'due_at' => 'datetime',
         'completed_at' => 'datetime',
         'is_reminder' => 'boolean',
+        'voice_note_duration_sec' => 'integer',
     ];
 
     public function tenant(): BelongsTo

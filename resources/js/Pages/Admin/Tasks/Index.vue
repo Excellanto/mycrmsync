@@ -70,6 +70,10 @@
 							<td class="px-4 py-3">
 								<div class="font-medium text-gray-900">{{ task.title }}</div>
 								<p v-if="task.body" class="mt-1 text-gray-500">{{ task.body }}</p>
+								<div v-if="voiceNoteUrl(task.voice_note)" class="mt-2 max-w-xs">
+									<div class="mb-1 text-xs text-gray-500">Voice note</div>
+									<audio controls class="w-full" :src="voiceNoteUrl(task.voice_note)" preload="none" />
+								</div>
 								<p v-if="task.sync_error" class="mt-1 text-xs text-red-600">{{ task.sync_error }}</p>
 								<p v-else-if="task.external_id" class="mt-1 text-xs text-gray-400">Synced to {{ crmLabel }}</p>
 							</td>
@@ -166,6 +170,37 @@
 					<p class="mt-1 text-xs text-gray-500">Leave this empty to show the task to everyone in the company.</p>
 				</div>
 				<div>
+					<label class="mb-1 block text-sm font-medium text-gray-700">Voice note</label>
+					<div v-if="recording" class="flex items-center gap-3">
+						<span class="inline-flex h-2.5 w-2.5 rounded-full bg-red-500"></span>
+						<span class="text-sm text-gray-700">Recording {{ formatClock(recordSeconds) }}</span>
+						<button type="button" class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm" @click="stopRecording(false)">
+							Stop
+						</button>
+					</div>
+					<div v-else-if="voicePreviewUrl" class="space-y-2">
+						<audio controls class="w-full" :src="voicePreviewUrl" />
+						<div class="flex gap-3 text-sm">
+							<button type="button" class="text-primary-700 hover:underline" @click="startRecording">Record again</button>
+							<button type="button" class="text-red-600 hover:underline" @click="discardRecording">Remove</button>
+						</div>
+					</div>
+					<div v-else-if="existingVoiceNote && !removeVoiceNote" class="space-y-2">
+						<audio controls class="w-full" :src="voiceNoteUrl(existingVoiceNote)" preload="metadata" />
+						<div class="flex gap-3 text-sm">
+							<button type="button" class="text-primary-700 hover:underline" @click="startRecording">Replace</button>
+							<button type="button" class="text-red-600 hover:underline" @click="markVoiceNoteRemoved">Remove</button>
+						</div>
+					</div>
+					<div v-else class="space-y-2">
+						<button type="button" class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm" @click="startRecording">
+							Record voice note
+						</button>
+						<p v-if="removeVoiceNote" class="text-xs text-gray-500">The saved voice note will be removed when you save.</p>
+					</div>
+					<p class="mt-1 text-xs text-gray-500">Leave a recording for the people assigned to this task.</p>
+				</div>
+				<div>
 					<label class="mb-1 block text-sm font-medium text-gray-700">
 						Contact
 						<span v-if="contactRequired" class="text-red-600">*</span>
@@ -186,6 +221,7 @@
 						</li>
 					</ul>
 				</div>
+				<p v-if="formError" class="text-sm text-red-600">{{ formError }}</p>
 				<p v-if="form.sync_error" class="text-sm text-red-600">{{ form.sync_error }}</p>
 			</div>
 			<template #footer>
@@ -193,7 +229,7 @@
 				<button
 					type="button"
 					class="rounded-lg bg-primary-600 px-4 py-2 text-sm text-white disabled:opacity-50"
-					:disabled="saving"
+					:disabled="saving || recording"
 					@click="saveTask"
 				>
 					Save task
@@ -207,7 +243,7 @@
 import Pagination from '@/Components/Pagination.vue';
 import { axios } from '@/bootstrap';
 import { router, usePage } from '@inertiajs/vue3';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 
 const page = usePage();
 const isMaster = computed(() => page.props.auth?.user?.is_master || false);
@@ -269,6 +305,19 @@ const form = reactive({
 	sync_error: '',
 });
 
+const recording = ref(false);
+const recordSeconds = ref(0);
+const voiceBlob = ref(null);
+const voicePreviewUrl = ref('');
+const voiceMime = ref('');
+const voiceDurationSec = ref(null);
+const existingVoiceNote = ref(null);
+const removeVoiceNote = ref(false);
+let mediaRecorder = null;
+let recordStream = null;
+let recordTimer = null;
+let discardOnStop = false;
+
 function applyFilters() {
 	router.get(
 		route('admin.tasks.index'),
@@ -299,6 +348,7 @@ function openCreate() {
 	contactQuery.value = '';
 	contactResults.value = [];
 	formError.value = '';
+	resetVoice();
 	formOpen.value = true;
 }
 
@@ -315,6 +365,8 @@ function openEdit(task) {
 	contactQuery.value = task.contact_name || '';
 	contactResults.value = [];
 	formError.value = '';
+	resetVoice();
+	existingVoiceNote.value = task.voice_note || null;
 	formOpen.value = true;
 }
 
@@ -368,22 +420,42 @@ async function saveTask() {
 		return;
 	}
 
+	if (recording.value) {
+		formError.value = 'Stop the recording before saving.';
+		return;
+	}
+
 	saving.value = true;
-	const payload = {
-		title: form.title.trim(),
-		body: form.body.trim(),
-		due_at: dueAt,
-		status: form.status || 'open',
-		contact_id: form.contact_id || null,
-		contact_name: form.contact_name || '',
-		assignee_ids: form.assignee_ids,
-		tenant_id: localFilters.tenant_id || undefined,
-	};
+	const payload = new FormData();
+	payload.append('title', form.title.trim());
+	payload.append('body', form.body.trim());
+	payload.append('due_at', dueAt);
+	payload.append('status', form.status || 'open');
+	payload.append('contact_id', form.contact_id || '');
+	payload.append('contact_name', form.contact_name || '');
+	if (localFilters.tenant_id) {
+		payload.append('tenant_id', localFilters.tenant_id);
+	}
+	if (form.assignee_ids.length) {
+		form.assignee_ids.forEach((id) => payload.append('assignee_ids[]', String(id)));
+	} else {
+		payload.append('assignee_ids[]', '');
+	}
+	if (voiceBlob.value) {
+		payload.append('voice_note', voiceBlob.value, `task-voice-note.${voiceExtension(voiceMime.value)}`);
+		if (voiceDurationSec.value != null) {
+			payload.append('voice_note_duration_sec', String(voiceDurationSec.value));
+		}
+	} else if (removeVoiceNote.value) {
+		payload.append('remove_voice_note', '1');
+	}
+	if (editingId.value) {
+		payload.append('_method', 'PUT');
+	}
 
 	try {
 		const url = editingId.value ? route('admin.tasks.update', editingId.value) : route('admin.tasks.store');
-		const method = editingId.value ? 'put' : 'post';
-		const { data } = await axios[method](url, payload);
+		const { data } = await axios.post(url, payload);
 		if (data.task?.sync_error) {
 			form.sync_error = data.task.sync_error;
 			router.reload({ preserveScroll: true });
@@ -430,6 +502,137 @@ async function changeStatus(task, status) {
 		busyId.value = null;
 	}
 }
+
+function voiceNoteUrl(note) {
+	return note?.fileslongurl || note?.recording_url_long || note?.fileshorturl || note?.recording_url || '';
+}
+
+function formatClock(total) {
+	const seconds = Math.max(0, Number(total) || 0);
+	const minutes = Math.floor(seconds / 60);
+	return `${minutes}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function voiceExtension(mime) {
+	const type = String(mime || '').toLowerCase();
+	if (type.includes('mp4') || type.includes('m4a') || type.includes('aac')) return 'm4a';
+	if (type.includes('mpeg') || type.includes('mp3')) return 'mp3';
+	if (type.includes('ogg')) return 'ogg';
+	if (type.includes('wav')) return 'wav';
+	return 'webm';
+}
+
+function stopTracks() {
+	recordStream?.getTracks?.().forEach((track) => track.stop());
+	recordStream = null;
+}
+
+function resetVoice() {
+	stopRecording(true);
+	discardRecording();
+	existingVoiceNote.value = null;
+	removeVoiceNote.value = false;
+}
+
+function discardRecording() {
+	if (voicePreviewUrl.value) {
+		URL.revokeObjectURL(voicePreviewUrl.value);
+	}
+	voiceBlob.value = null;
+	voicePreviewUrl.value = '';
+	voiceMime.value = '';
+	voiceDurationSec.value = null;
+}
+
+function markVoiceNoteRemoved() {
+	discardRecording();
+	existingVoiceNote.value = null;
+	removeVoiceNote.value = true;
+}
+
+function preferredMime() {
+	const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+	return types.find((type) => window.MediaRecorder?.isTypeSupported?.(type)) || '';
+}
+
+async function startRecording() {
+	formError.value = '';
+	if (recording.value) return;
+	if (!navigator.mediaDevices?.getUserMedia || typeof window.MediaRecorder === 'undefined') {
+		formError.value = 'This browser cannot record audio.';
+		return;
+	}
+
+	try {
+		const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+		recordStream = stream;
+		const mime = preferredMime();
+		const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+		const chunks = [];
+		recorder.ondataavailable = (event) => {
+			if (event.data?.size > 0) chunks.push(event.data);
+		};
+		recorder.onstop = () => {
+			const type = recorder.mimeType || mime || 'audio/webm';
+			stopTracks();
+			window.clearInterval(recordTimer);
+			recordTimer = null;
+			recording.value = false;
+			if (discardOnStop) {
+				discardOnStop = false;
+				return;
+			}
+			const blob = new Blob(chunks, { type });
+			if (!blob.size) {
+				formError.value = 'The recording was empty. Try again.';
+				return;
+			}
+			discardRecording();
+			voiceBlob.value = blob;
+			voiceMime.value = type.split(';')[0];
+			voicePreviewUrl.value = URL.createObjectURL(blob);
+			voiceDurationSec.value = recordSeconds.value;
+			removeVoiceNote.value = false;
+		};
+		mediaRecorder = recorder;
+		recordSeconds.value = 0;
+		recording.value = true;
+		recorder.start();
+		window.clearInterval(recordTimer);
+		recordTimer = window.setInterval(() => {
+			recordSeconds.value += 1;
+		}, 1000);
+	} catch {
+		recording.value = false;
+		stopTracks();
+		formError.value = 'Allow microphone access to record a voice note.';
+	}
+}
+
+function stopRecording(discard = false) {
+	if (!recording.value && (!mediaRecorder || mediaRecorder.state === 'inactive')) {
+		if (discard) discardOnStop = false;
+		return;
+	}
+	discardOnStop = discard;
+	recording.value = false;
+	window.clearInterval(recordTimer);
+	recordTimer = null;
+	if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+		mediaRecorder.stop();
+		return;
+	}
+	stopTracks();
+}
+
+watch(formOpen, (open) => {
+	if (!open) stopRecording(true);
+});
+
+onUnmounted(() => {
+	stopRecording(true);
+	discardRecording();
+});
 
 function formatDue(value) {
 	if (!value) return '—';

@@ -4,10 +4,12 @@ namespace App\Services\Contacts;
 
 use App\Integrations\AssigneeName;
 use App\Models\Contact;
+use App\Models\ContactCategory;
 use App\Models\ContactNote;
 use App\Models\ContactReminder;
 use App\Models\Tenant;
 use App\Models\TenantTag;
+use App\Models\TenantTagColor;
 use App\Models\User;
 use App\Support\ApplicationCache;
 use App\Support\PhoneNormalizer;
@@ -24,11 +26,12 @@ final class ContactService
      */
     public function paginateForTenant(
         int $tenantId,
-        array $filters = [],
+        array $filters,
+        User $viewer,
         int $perPage = 20,
     ): LengthAwarePaginator {
-        $query = $this->filteredQuery($tenantId, $filters)
-            ->with(['assignedUser:id,name,email']);
+        $query = $this->filteredQuery($tenantId, $filters, $viewer)
+            ->with(['assignedUser:id,name,email', 'category:id,name']);
 
         $this->applySort($query, $filters);
 
@@ -38,12 +41,12 @@ final class ContactService
     /**
      * @return Collection<int, Contact>
      */
-    public function searchForTenant(Tenant $tenant, array $params = []): Collection
+    public function searchForTenant(Tenant $tenant, array $params, User $viewer): Collection
     {
         $limit = min(max((int) ($params['pageLimit'] ?? $params['limit'] ?? 20), 1), 100);
 
-        $builder = $this->filteredQuery($tenant->id, $this->apiListingFilters($params))
-            ->with(['assignedUser:id,name,email']);
+        $builder = $this->filteredQuery($tenant->id, $this->apiListingFilters($params), $viewer)
+            ->with(['assignedUser:id,name,email', 'category:id,name']);
 
         $this->applySort($builder, $params);
 
@@ -71,7 +74,7 @@ final class ContactService
      *
      * @return array{matches: list<array{contact: Contact, score: int}>, confident: bool}
      */
-    public function matchByName(Tenant $tenant, string $query, int $limit = 5): array
+    public function matchByName(Tenant $tenant, string $query, User $viewer, int $limit = 5): array
     {
         $limit = min(max($limit, 1), 20);
         $normalized = ContactNameScorer::normalize($query);
@@ -84,6 +87,7 @@ final class ContactService
         $nameSql = ContactNameScorer::NORMALIZED_NAME_SQL;
         $builder = Contact::query()
             ->forTenantId($tenant->id)
+            ->visibleTo($viewer)
             ->with(['assignedUser:id,name,email'])
             ->where(function (Builder $matches) use ($recallTokens, $normalized, $nameSql) {
                 foreach ($recallTokens as $token) {
@@ -138,21 +142,21 @@ final class ContactService
         ];
     }
 
-    public function countForTenant(int $tenantId, array $filters = []): int
+    public function countForTenant(int $tenantId, array $filters, User $viewer): int
     {
-        return $this->filteredQuery($tenantId, $filters)->count();
+        return $this->filteredQuery($tenantId, $filters, $viewer)->count();
     }
 
     public function findForTenant(int $tenantId, string $contactId): Contact
     {
         return Contact::query()
             ->forTenantId($tenantId)
-            ->with(['assignedUser:id,name,email'])
+            ->with(['assignedUser:id,name,email', 'category:id,name'])
             ->whereKey($contactId)
             ->firstOrFail();
     }
 
-    public function findByPhone(int $tenantId, string $phone): ?Contact
+    public function findByPhone(int $tenantId, string $phone, ?string $excludeContactId = null): ?Contact
     {
         $phone = trim($phone);
         $digits = PhoneNormalizer::digits($phone);
@@ -165,6 +169,9 @@ final class ContactService
 
         $candidates = Contact::query()
             ->forTenantId($tenantId)
+            ->when($excludeContactId !== null && $excludeContactId !== '', function ($query) use ($excludeContactId) {
+                $query->where('id', '!=', $excludeContactId);
+            })
             ->where(function ($query) use ($suffix) {
                 $query->where(function ($q) use ($suffix) {
                     $q->where('phone', '!=', '')
@@ -188,11 +195,63 @@ final class ContactService
     }
 
     /**
+     * Reject create/update when phone or phone_2 already belongs to another contact.
+     */
+    private function assertPhonesAreAvailable(
+        int $tenantId,
+        string $phone,
+        string $phone2,
+        ?string $excludeContactId = null,
+        ?User $actor = null,
+    ): void {
+        $errors = [];
+
+        $phoneMatch = $phone !== '' ? $this->findByPhone($tenantId, $phone, $excludeContactId) : null;
+
+        if ($phoneMatch !== null) {
+            $errors['phone'] = [$this->duplicatePhoneMessage($phoneMatch, $actor)];
+        }
+
+        $phone2Match = $phone2 !== '' ? $this->findByPhone($tenantId, $phone2, $excludeContactId) : null;
+
+        if ($phone2Match !== null) {
+            $message = $this->duplicatePhoneMessage($phone2Match, $actor);
+            $errors['phone_2'] = [$message];
+            $errors['phone2'] = [$message];
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+    }
+
+    private function duplicatePhoneMessage(Contact $existing, ?User $actor): string
+    {
+        $ownedByActor = $actor !== null && (int) $existing->assigned_to === (int) $actor->id;
+
+        if ($existing->view_only && ! $ownedByActor) {
+            return 'Contact already exists for another user.';
+        }
+
+        return 'Contact already exists.';
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
-    public function create(int $tenantId, array $data): Contact
+    public function create(int $tenantId, array $data, ?User $actor = null): Contact
     {
         $attributes = $this->normalizeContactAttributes($data);
+        $attributes = array_merge($attributes, $this->categoryAttribute($tenantId, $data));
+        $attributes['view_only'] = $this->optionalViewOnly($data) ?? false;
+        $this->assertViewOnlyAssignee($tenantId, (bool) $attributes['view_only'], $attributes['assigned_to']);
+        $this->assertPhonesAreAvailable(
+            $tenantId,
+            (string) $attributes['phone'],
+            (string) $attributes['phone_2'],
+            null,
+            $actor,
+        );
         $attributes['tenant_id'] = $tenantId;
 
         return Contact::query()->create($attributes);
@@ -231,7 +290,7 @@ final class ContactService
                     $row['assigned_to'] = $assignee->id;
                 }
 
-                $contact = $this->create($tenantId, $row);
+                $contact = $this->create($tenantId, $row, $actor);
                 $note = trim((string) ($row['notes'] ?? ''));
                 $noteAuthor = $assignee ?? $actor;
 
@@ -261,11 +320,31 @@ final class ContactService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function update(Contact $contact, array $data): Contact
+    public function update(Contact $contact, array $data, ?User $actor = null): Contact
     {
-        $contact->update($this->normalizeContactAttributes($data));
+        $attributes = $this->normalizeContactAttributes($data);
+        $attributes = array_merge($attributes, $this->categoryAttribute((int) $contact->tenant_id, $data));
+        $viewOnly = $this->optionalViewOnly($data);
 
-        return $contact->fresh(['assignedUser:id,name,email']);
+        if ($viewOnly !== null) {
+            $attributes['view_only'] = $viewOnly;
+        }
+
+        $this->assertViewOnlyAssignee(
+            (int) $contact->tenant_id,
+            $viewOnly ?? (bool) $contact->view_only,
+            $attributes['assigned_to'],
+        );
+        $this->assertPhonesAreAvailable(
+            (int) $contact->tenant_id,
+            (string) $attributes['phone'],
+            (string) $attributes['phone_2'],
+            (string) $contact->id,
+            $actor,
+        );
+        $contact->update($attributes);
+
+        return $contact->fresh(['assignedUser:id,name,email', 'category:id,name']);
     }
 
     public function delete(Contact $contact): void
@@ -345,7 +424,7 @@ final class ContactService
     }
 
     /**
-     * @return list<array{id: string, name: string}>
+     * @return list<array{id: string, name: string, color: string|null}>
      */
     public function listDistinctTags(int $tenantId): array
     {
@@ -379,10 +458,18 @@ final class ContactService
                 }
             }
 
+            $colors = TenantTagColor::query()
+                ->where('tenant_id', $tenantId)
+                ->pluck('color', 'tag_key');
+
             $out = [];
 
             foreach (array_keys($unique) as $label) {
-                $out[] = ['id' => $label, 'name' => $label];
+                $out[] = [
+                    'id' => $label,
+                    'name' => $label,
+                    'color' => $colors[$label] ?? null,
+                ];
             }
 
             usort($out, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
@@ -419,11 +506,49 @@ final class ContactService
     }
 
     /**
+     * A single tag string still matches one label. An array matches any of those labels.
+     *
+     * @return list<string>
+     */
+    private function filterTagNames(mixed $tag): array
+    {
+        if (is_string($tag) || is_numeric($tag)) {
+            $label = trim((string) $tag);
+
+            return $label === '' ? [] : [$label];
+        }
+
+        if (! is_array($tag)) {
+            return [];
+        }
+
+        $tags = [];
+
+        foreach ($tag as $value) {
+            if (! is_string($value) && ! is_numeric($value)) {
+                continue;
+            }
+
+            $label = trim((string) $value);
+
+            if ($label !== '') {
+                $tags[$label] = $label;
+            }
+        }
+
+        return array_values($tags);
+    }
+
+    /**
      * @param  array<string, mixed>  $filters
      */
-    private function filteredQuery(int $tenantId, array $filters = []): Builder
+    private function filteredQuery(int $tenantId, array $filters = [], ?User $viewer = null): Builder
     {
         $query = Contact::query()->forTenantId($tenantId);
+
+        if ($viewer !== null) {
+            $query->visibleTo($viewer);
+        }
 
         $search = trim((string) ($filters['search'] ?? ''));
 
@@ -451,10 +576,18 @@ final class ContactService
             });
         }
 
-        $tag = trim((string) ($filters['tag'] ?? ''));
+        if (! empty($filters['category_id'])) {
+            $query->where('contact_category_id', (int) $filters['category_id']);
+        }
 
-        if ($tag !== '') {
-            $query->whereJsonContains('tags', $tag);
+        $tags = $this->filterTagNames($filters['tag'] ?? null);
+
+        if ($tags !== []) {
+            $query->where(function (Builder $q) use ($tags): void {
+                foreach ($tags as $tag) {
+                    $q->orWhereJsonContains('tags', $tag);
+                }
+            });
         }
 
         return $query;
@@ -546,5 +679,76 @@ final class ContactService
                 : null,
             'tags' => $tags,
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, int|null>
+     */
+    private function categoryAttribute(int $tenantId, array $data): array
+    {
+        if (! array_key_exists('contact_category_id', $data)
+            && ! array_key_exists('category_id', $data)
+            && ! array_key_exists('categoryId', $data)) {
+            return [];
+        }
+
+        $raw = $data['contact_category_id'] ?? $data['category_id'] ?? $data['categoryId'] ?? null;
+
+        if ($raw === null || $raw === '') {
+            return ['contact_category_id' => null];
+        }
+
+        $id = (int) $raw;
+        $exists = ContactCategory::query()
+            ->where('tenant_id', $tenantId)
+            ->whereKey($id)
+            ->exists();
+
+        if (! $exists) {
+            throw ValidationException::withMessages([
+                'contact_category_id' => ['Choose a category for this company.'],
+            ]);
+        }
+
+        return ['contact_category_id' => $id];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function optionalViewOnly(array $data): ?bool
+    {
+        if (! array_key_exists('view_only', $data) && ! array_key_exists('viewOnly', $data)) {
+            return null;
+        }
+
+        return filter_var($data['view_only'] ?? $data['viewOnly'], FILTER_VALIDATE_BOOLEAN);
+    }
+
+    private function assertViewOnlyAssignee(int $tenantId, bool $viewOnly, mixed $assignedTo): void
+    {
+        if (! $viewOnly) {
+            return;
+        }
+
+        $assigneeId = (int) $assignedTo;
+
+        if ($assigneeId <= 0) {
+            throw ValidationException::withMessages([
+                'view_only' => ['Assign this contact to a user before turning on View only by user.'],
+            ]);
+        }
+
+        $belongsToTenant = User::query()
+            ->whereKey($assigneeId)
+            ->where('tenant_id', $tenantId)
+            ->exists();
+
+        if (! $belongsToTenant) {
+            throw ValidationException::withMessages([
+                'assigned_to' => ['Assigned to must be a user in this company.'],
+            ]);
+        }
     }
 }

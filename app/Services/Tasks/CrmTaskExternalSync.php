@@ -159,7 +159,7 @@ final class CrmTaskExternalSync
     {
         $payload = [
             'title' => $task->title,
-            'body' => (string) ($task->body ?? ''),
+            'body' => $this->description($task),
             'dueDate' => $task->due_at?->utc()->format('Y-m-d\TH:i:s\Z'),
             'completed' => $completed,
         ];
@@ -179,7 +179,7 @@ final class CrmTaskExternalSync
     {
         $fields = [
             'Subject' => $task->title,
-            'Description' => (string) ($task->body ?? ''),
+            'Description' => $this->description($task),
             'Due_Date' => $task->due_at?->toDateString(),
             'Status' => match ($task->status) {
                 CrmTask::STATUS_COMPLETED => 'Completed',
@@ -203,6 +203,19 @@ final class CrmTaskExternalSync
         }
 
         return $fields;
+    }
+
+    private function description(CrmTask $task): string
+    {
+        $body = trim((string) ($task->body ?? ''));
+        $url = trim((string) ($task->voice_note_url ?: $task->voice_note_url_long));
+        if ($url === '' || str_contains($body, $url)) {
+            return $body;
+        }
+
+        $line = 'Voice note: '.$url;
+
+        return $body === '' ? $line : $body."\n\n".$line;
     }
 
     private function crmOwner(CrmTask $task): ?User

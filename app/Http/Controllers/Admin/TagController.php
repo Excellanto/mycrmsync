@@ -85,15 +85,16 @@ class TagController extends Controller
         $data = $request->validate([
             'id' => ['required', 'string', 'max:191'],
             'name' => ['required', 'string', 'max:100'],
+            'color' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
         ]);
 
         try {
-            $this->tags->rename($tenant, $data['id'], $data['name']);
+            $this->tags->update($tenant, $data['id'], $data['name'], $data['color'] ?? null);
         } catch (RuntimeException $e) {
             return $this->backToIndex($request, $tenant)->with('error', $e->getMessage());
         }
 
-        return $this->backToIndex($request, $tenant)->with('success', 'Tag renamed.');
+        return $this->backToIndex($request, $tenant)->with('success', 'Tag updated.');
     }
 
     public function destroy(Request $request): RedirectResponse

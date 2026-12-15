@@ -98,6 +98,7 @@ const moduleNavPermissionMap = {
 	CRM: 'nav.crm.show',
 	'My tasks': 'nav.crm.tasks.show',
 	'Contact Management': 'nav.contact-management.show',
+	Reports: 'nav.reports.show',
 	'Url Management': 'nav.url-management.show',
 	'User Management': 'nav.user-management.show',
 	Settings: 'nav.settings.show',
@@ -130,9 +131,14 @@ const permissionLabels = {
 	'contacts.create': 'Create contacts',
 	'contacts.update': 'Edit contacts',
 	'contacts.delete': 'Delete contacts',
+	'reports.view': 'View reports',
+	'contact-categories.view': 'View contact categories',
+	'contact-categories.create': 'Add contact categories',
+	'contact-categories.update': 'Edit contact categories',
+	'contact-categories.delete': 'Remove contact categories',
 	'tags.view': 'View tags',
 	'tags.create': 'Add tags',
-	'tags.update': 'Rename tags',
+	'tags.update': 'Edit tags',
 	'tags.delete': 'Remove tags',
 	'short-urls.view': 'View short URLs',
 	'settings.view': 'View site settings',
@@ -157,8 +163,12 @@ const subModuleNavPermissionMap = {
 		'Call Logs': 'nav.crm.call-logs.show'
 	},
 	'Contact Management': {
-		Contacts: 'nav.contact-management.contacts.show',
-		Tags: 'nav.contact-management.tags.show'
+		Contact: 'nav.contact-management.contacts.show',
+		'Contact Category': 'nav.contact-management.categories.show',
+		'Tag Management': 'nav.contact-management.tags.show'
+	},
+	Reports: {
+		'Talk Time': 'nav.reports.talk-time.show'
 	},
 	'User Management': {
 		'Users': 'nav.user-management.users.show',
@@ -205,6 +215,7 @@ function toggle(name, checked) {
 		next.add(name);
 		// Enabling a nav toggle also grants the capabilities the page policies require.
 		const navCapabilityGrants = {
+			'nav.contact-management.categories.show': ['contact-categories.view', 'contact-categories.create', 'contact-categories.update', 'contact-categories.delete'],
 			'nav.contact-management.tags.show': ['tags.view', 'tags.create', 'tags.update', 'tags.delete'],
 			'nav.user-management.tenants.show': ['tenants.view', 'tenants.update'],
 			'nav.settings.integrations.show': ['settings.view', 'settings.update', 'nav.settings.show'],
@@ -212,6 +223,7 @@ function toggle(name, checked) {
 			'nav.settings.email-templates.show': ['settings.view', 'settings.update', 'nav.settings.show'],
 			'nav.settings.system-settings.show': ['settings.view', 'settings.update', 'nav.settings.show'],
 			'nav.settings.languages.show': ['languages.view', 'languages.update', 'nav.settings.show'],
+			'nav.reports.talk-time.show': ['reports.view', 'nav.reports.show'],
 		};
 		for (const capability of navCapabilityGrants[name] || []) {
 			next.add(capability);
@@ -227,6 +239,8 @@ function toggle(name, checked) {
 		const cascade = [
 			['nav.api-management.show', 'nav.api-management.'],
 			['nav.crm.show', 'nav.crm.'],
+			['nav.contact-management.show', 'nav.contact-management.'],
+			['nav.reports.show', 'nav.reports.'],
 			['nav.user-management.show', 'nav.user-management.'],
 			['nav.settings.show', 'nav.settings.'],
 			['nav.configurations.show', 'nav.configurations.'],

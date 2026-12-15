@@ -89,33 +89,18 @@
 						</tr>
 						<tr v-for="tag in filteredTags" :key="tag.id">
 							<td class="px-4 py-3">
-								<form v-if="editingId === tag.id" class="flex gap-2" @submit.prevent="saveRename(tag)">
-									<input
-										v-model="editingName"
-										type="text"
-										maxlength="100"
-										class="w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500"
-									/>
-									<button type="submit" class="rounded-lg bg-primary-600 px-3 py-1.5 text-white" :disabled="updateForm.processing">
-										Save
-									</button>
-									<button type="button" class="rounded-lg bg-gray-200 px-3 py-1.5" @click="editingId = null">Cancel</button>
-								</form>
-								<span v-else>{{ tag.name }}</span>
-								<p v-if="editingId === tag.id && updateForm.errors.name" class="mt-1 text-sm text-red-600">
-									{{ updateForm.errors.name }}
-								</p>
+								<TagChip :label="tag.name" :color="tag.color" />
 							</td>
 							<td v-if="showsContactCount" class="px-4 py-3 text-gray-600">{{ tag.contacts }}</td>
 							<td class="px-4 py-3 text-right">
-								<div v-if="editingId !== tag.id" class="flex justify-end gap-2">
+								<div class="flex justify-end gap-2">
 									<button
 										v-if="canUpdate"
 										type="button"
 										class="rounded-lg border border-gray-300 px-3 py-1.5 hover:bg-gray-50"
-										@click="startRename(tag)"
+										@click="startEdit(tag)"
 									>
-										Rename
+										Edit
 									</button>
 									<button
 										v-if="canDelete"
@@ -132,11 +117,81 @@
 					</tbody>
 				</table>
 			</div>
+
+			<PDialog v-model:visible="editOpen" modal header="Edit tag" :style="{ width: '28rem' }">
+				<form class="space-y-4" @submit.prevent="saveEdit">
+					<div>
+						<label class="mb-1 block text-sm font-medium text-gray-700" for="tag-name">Name</label>
+						<input
+							id="tag-name"
+							v-model="editingName"
+							type="text"
+							maxlength="100"
+							class="w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500"
+						/>
+						<p v-if="updateForm.errors.name" class="mt-1 text-sm text-red-600">{{ updateForm.errors.name }}</p>
+					</div>
+					<div>
+						<div class="mb-2 flex items-center justify-between gap-3">
+							<label class="text-sm font-medium text-gray-700">Color</label>
+							<TagChip :label="editingName.trim() || 'Tag'" :color="editingColor" />
+						</div>
+						<div class="flex flex-wrap gap-2">
+							<button
+								type="button"
+								class="rounded-full border px-3 py-1 text-xs font-medium"
+								:class="editingColor ? '' : 'ring-2 ring-gray-900 ring-offset-2'"
+								:style="tagChipStyle('')"
+								@click="editingColor = ''"
+							>
+								Default
+							</button>
+							<button
+								v-for="swatch in TAG_COLOR_PRESETS"
+								:key="swatch"
+								type="button"
+								class="h-7 w-7 rounded-full border"
+								:class="editingColor === swatch ? 'ring-2 ring-gray-900 ring-offset-2' : ''"
+								:style="{ backgroundColor: swatch, borderColor: 'rgba(15, 23, 42, 0.15)' }"
+								:aria-label="swatch"
+								@click="editingColor = swatch"
+							/>
+						</div>
+						<label class="mt-3 flex items-center gap-2 text-sm text-gray-600">
+							<input
+								type="color"
+								class="h-9 w-12 cursor-pointer rounded border border-gray-300 bg-white p-1"
+								:value="editingColor || '#64748b'"
+								@input="editingColor = normalizeHex($event.target.value)"
+							/>
+							Custom color
+						</label>
+						<p class="mt-2 text-xs text-gray-500">
+							The label color follows the background so the tag stays easy to read.
+						</p>
+						<p v-if="updateForm.errors.color" class="mt-1 text-sm text-red-600">{{ updateForm.errors.color }}</p>
+					</div>
+					<div class="flex justify-end gap-2 pt-1">
+						<button type="button" class="rounded-lg bg-gray-200 px-4 py-2 text-sm" @click="editOpen = false">
+							Cancel
+						</button>
+						<button
+							type="submit"
+							class="rounded-lg bg-primary-600 px-4 py-2 text-sm text-white disabled:opacity-60"
+							:disabled="updateForm.processing"
+						>
+							Save
+						</button>
+					</div>
+				</form>
+			</PDialog>
 		</template>
 	</div>
 </template>
 
 <script setup>
+import TagChip from '@/Components/TagChip.vue';
+import { TAG_COLOR_PRESETS, normalizeHex, tagChipStyle } from '@/utils/tagColor';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
@@ -155,23 +210,25 @@ const props = defineProps({
 
 const search = ref('');
 const newName = ref('');
-const editingId = ref(null);
+const editOpen = ref(false);
+const editingTag = ref(null);
 const editingName = ref('');
+const editingColor = ref('');
 
 const createForm = useForm({ name: '', tenant_id: '' });
-const updateForm = useForm({ id: '', name: '', tenant_id: '' });
+const updateForm = useForm({ id: '', name: '', color: '', tenant_id: '' });
 const deleteForm = useForm({ id: '', tenant_id: '' });
 
 const showsContactCount = computed(() => props.tenant?.integration_slug === 'mycrmsync');
 
 const scopeNote = computed(() => {
 	if (props.tenant?.integration_slug === 'mycrmsync') {
-		return 'Renaming or removing a tag updates every contact on this company that uses it.';
+		return 'Editing or removing a tag updates every contact on this company that uses it.';
 	}
 	if (props.tenant?.integration_slug === 'zoho') {
-		return 'Tags are saved in Zoho. Renaming or removing a tag updates it across Zoho contacts.';
+		return 'Tags are saved in Zoho. Editing a name or removing a tag updates it across Zoho contacts. Colors are saved here.';
 	}
-	return 'Tags are saved in GoHighLevel. Renaming or removing a tag updates it across that location.';
+	return 'Tags are saved in GoHighLevel. Editing a name or removing a tag updates it across that location. Colors are saved here.';
 });
 
 const filteredTags = computed(() => {
@@ -196,20 +253,24 @@ function createTag() {
 	});
 }
 
-function startRename(tag) {
-	editingId.value = tag.id;
+function startEdit(tag) {
+	editingTag.value = tag;
 	editingName.value = tag.name;
+	editingColor.value = normalizeHex(tag.color);
 	updateForm.clearErrors();
+	editOpen.value = true;
 }
 
-function saveRename(tag) {
-	updateForm.id = tag.id;
+function saveEdit() {
+	if (!editingTag.value) return;
+	updateForm.id = editingTag.value.id;
 	updateForm.name = editingName.value;
+	updateForm.color = normalizeHex(editingColor.value);
 	updateForm.tenant_id = props.tenant?.id || '';
 	updateForm.put('/admin/tags', {
 		preserveScroll: true,
 		onSuccess: () => {
-			editingId.value = null;
+			editOpen.value = false;
 		},
 	});
 }

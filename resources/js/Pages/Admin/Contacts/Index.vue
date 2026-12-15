@@ -85,16 +85,33 @@
 				</div>
 
 				<div>
-					<label class="mb-1 block text-sm font-medium text-gray-700">Tag</label>
+					<label class="mb-1 block text-sm font-medium text-gray-700">Category</label>
 					<select
-						v-model="filters.tag"
+						v-model="filters.category_id"
 						class="w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500"
 					>
-						<option value="">All tags</option>
-						<option v-for="tag in tags" :key="tag.id" :value="tag.name">
-							{{ tag.name }}
+						<option value="">All categories</option>
+						<option v-for="category in categories" :key="category.id" :value="String(category.id)">
+							{{ category.name }}
 						</option>
 					</select>
+				</div>
+
+				<div>
+					<label class="mb-1 block text-sm font-medium text-gray-700">Tags</label>
+					<PMultiSelect
+						v-model="filters.tag"
+						:options="tags"
+						option-label="name"
+						option-value="name"
+						placeholder="All tags"
+						filter
+						filter-placeholder="Search tags"
+						display="chip"
+						:max-selected-labels="3"
+						append-to="body"
+						class="w-full"
+					/>
 				</div>
 
 				<div class="flex items-end gap-2">
@@ -116,6 +133,24 @@
 			</div>
 		</div>
 
+		<div class="mb-3 flex flex-wrap items-center justify-end gap-3">
+			<PMultiSelect
+				v-model="visibleColumnKeys"
+				:options="toggleableColumns"
+				option-label="header"
+				option-value="key"
+				placeholder="Columns"
+				selected-items-label="{0} columns"
+				:max-selected-labels="0"
+				filter
+				filter-placeholder="Search columns"
+				append-to="body"
+				class="w-56"
+				@update:model-value="persistVisibleColumns"
+			/>
+			<Pagination :links="contacts.links" />
+		</div>
+
 		<div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
 			<PDataTable
 				:value="contacts.data"
@@ -128,62 +163,73 @@
 			>
 				<PColumn header="Name" style="width: 180px">
 					<template #body="{ data }">
-						<span class="text-sm font-medium">{{ data.name || '—' }}</span>
+						<button
+							type="button"
+							class="text-left text-sm font-medium text-primary-600 hover:text-primary-800 hover:underline"
+							@click.stop="openNotesDrawer(data)"
+						>
+							{{ data.name || 'Unnamed contact' }}
+						</button>
 					</template>
 				</PColumn>
 
-				<PColumn header="Company" style="width: 200px">
+				<PColumn v-if="isColumnVisible('category')" header="Category" style="width: 160px">
+					<template #body="{ data }">
+						<span class="text-sm">{{ data.categoryName || '—' }}</span>
+					</template>
+				</PColumn>
+
+				<PColumn v-if="isColumnVisible('company')" header="Company" style="width: 200px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.companyName || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn header="Email" style="width: 200px">
+				<PColumn v-if="isColumnVisible('email')" header="Email" style="width: 200px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.email || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn header="Phone" style="width: 140px">
+				<PColumn v-if="isColumnVisible('phone')" header="Phone" style="width: 140px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.phone || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn header="Phone 2" style="width: 140px">
+				<PColumn v-if="isColumnVisible('phone2')" header="Phone 2" style="width: 140px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.phone2 || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn header="City" style="width: 140px">
+				<PColumn v-if="isColumnVisible('city')" header="City" style="width: 140px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.city || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn header="Assigned to" style="width: 140px">
+				<PColumn v-if="isColumnVisible('assigned')" header="Assigned to" style="width: 140px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ assignedUserName(data.assignedTo) }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn header="Tags" style="width: 180px">
+				<PColumn v-if="isColumnVisible('tags')" header="Tags" style="width: 180px">
 					<template #body="{ data }">
 						<div class="flex flex-wrap gap-1">
-							<span
+							<TagChip
 								v-for="tag in data.tags || []"
 								:key="tag"
-								class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700"
-							>
-								{{ tag }}
-							</span>
+								:label="tag"
+								:color="tagColorByName[tag]"
+							/>
 							<span v-if="!(data.tags || []).length" class="text-sm text-gray-400">—</span>
 						</div>
 					</template>
 				</PColumn>
 
-				<PColumn header="Added" style="width: 210px">
+				<PColumn v-if="isColumnVisible('added')" header="Added" style="width: 210px">
 					<template #body="{ data }">
 						<span class="text-sm whitespace-nowrap">{{ formatAddedDate(data.dateAdded) }}</span>
 					</template>
@@ -230,7 +276,7 @@
 			</PDataTable>
 		</div>
 
-		<div class="mt-3">
+		<div class="mt-3 flex justify-end">
 			<Pagination :links="contacts.links" />
 		</div>
 
@@ -259,10 +305,12 @@
 					<div>
 						<label class="mb-1 block text-sm font-medium text-gray-700">Phone</label>
 						<PInputText v-model="contactForm.phone" class="w-full" />
+						<p v-if="formError('phone')" class="mt-1 text-sm text-red-600">{{ formError('phone') }}</p>
 					</div>
 					<div>
 						<label class="mb-1 block text-sm font-medium text-gray-700">Phone 2</label>
 						<PInputText v-model="contactForm.phone_2" class="w-full" />
+						<p v-if="formError('phone_2')" class="mt-1 text-sm text-red-600">{{ formError('phone_2') }}</p>
 					</div>
 				</div>
 				<div>
@@ -304,6 +352,33 @@
 							{{ user.name }}
 						</option>
 					</select>
+					<label class="mt-3 flex items-center gap-2 text-sm text-gray-700">
+						<input
+							v-model="contactForm.view_only"
+							type="checkbox"
+							class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+							:disabled="!contactForm.assigned_to"
+						/>
+						View only by user
+					</label>
+					<p v-if="formError('view_only') || formError('assigned_to')" class="mt-1 text-sm text-red-600">
+						{{ formError('view_only') || formError('assigned_to') }}
+					</p>
+				</div>
+				<div>
+					<label class="mb-1 block text-sm font-medium text-gray-700">Category</label>
+					<select
+						v-model="contactForm.contact_category_id"
+						class="w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500"
+					>
+						<option value="">No category</option>
+						<option v-for="category in categories" :key="category.id" :value="String(category.id)">
+							{{ category.name }}
+						</option>
+					</select>
+					<p v-if="formError('contact_category_id')" class="mt-1 text-sm text-red-600">
+						{{ formError('contact_category_id') }}
+					</p>
 				</div>
 				<div>
 					<label class="mb-1 block text-sm font-medium text-gray-700">Tags (comma-separated)</label>
@@ -405,13 +480,12 @@
 									<td class="px-3 py-2 align-top">{{ row.company_name || '—' }}</td>
 									<td class="px-3 py-2 align-top">
 										<div class="flex flex-wrap gap-1">
-											<span
+											<TagChip
 												v-for="tag in row.tags || []"
 												:key="tag"
-												class="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700"
-											>
-												{{ tag }}
-											</span>
+												:label="tag"
+												:color="tagColorByName[tag]"
+											/>
 											<span v-if="!(row.tags || []).length" class="text-gray-400">—</span>
 										</div>
 									</td>
@@ -476,9 +550,55 @@
 
 		<PDrawer v-model:visible="notesDrawerVisible" position="right" :style="{ width: '32rem' }" header="Contact Notes">
 			<div v-if="activeContact" class="space-y-4">
-				<div class="rounded-lg border border-gray-200 bg-gray-50 p-3">
-					<div class="font-medium">{{ activeContact.name || 'Contact' }}</div>
-					<div class="text-sm text-gray-600">{{ activeContact.email || activeContact.phone || activeContact.phone2 || '—' }}</div>
+				<div class="rounded-lg border border-gray-200 bg-gray-50 p-4">
+					<div class="flex items-start justify-between gap-3">
+						<div class="min-w-0">
+							<div class="text-base font-semibold text-gray-900">{{ activeContact.name || 'Contact' }}</div>
+							<div v-if="activeContact.companyName" class="mt-0.5 truncate text-sm text-gray-600">
+								{{ activeContact.companyName }}
+							</div>
+						</div>
+						<span
+							v-if="activeContact.viewOnly"
+							class="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800"
+						>
+							View only
+						</span>
+					</div>
+
+					<dl class="mt-3 grid grid-cols-[6.25rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+						<dt class="text-gray-500">Category</dt>
+						<dd class="text-gray-800">{{ activeContact.categoryName || '—' }}</dd>
+
+						<dt class="pt-0.5 text-gray-500">Tags</dt>
+						<dd>
+							<div class="flex flex-wrap gap-1">
+								<TagChip
+									v-for="tag in activeContact.tags || []"
+									:key="tag"
+									:label="tag"
+									:color="tagColorByName[tag]"
+								/>
+								<span v-if="!(activeContact.tags || []).length" class="text-gray-400">—</span>
+							</div>
+						</dd>
+
+						<template v-for="row in activeContactDetailRows" :key="row.label">
+							<dt class="text-gray-500">{{ row.label }}</dt>
+							<dd class="break-words text-gray-800">
+								<a
+									v-if="row.href"
+									:href="row.href"
+									class="text-primary-600 hover:underline"
+									:target="row.external ? '_blank' : undefined"
+									:rel="row.external ? 'noopener noreferrer' : undefined"
+								>
+									{{ row.value }}
+								</a>
+								<span v-else>{{ row.value }}</span>
+							</dd>
+						</template>
+					</dl>
 				</div>
 
 				<div v-if="notesLoading" class="text-sm text-gray-500">Loading notes...</div>
@@ -622,6 +742,7 @@
 
 <script setup>
 import Pagination from '@/Components/Pagination.vue';
+import TagChip from '@/Components/TagChip.vue';
 import { axios } from '@/bootstrap';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import AutoComplete from 'primevue/autocomplete';
@@ -636,16 +757,86 @@ const props = defineProps({
 	tenants: Array,
 	users: Array,
 	tags: Array,
+	categories: { type: Array, default: () => [] },
 	canCreate: Boolean,
 	canUpdate: Boolean,
 	canDelete: Boolean,
 });
 
+function selectedTagFilter(value) {
+	if (Array.isArray(value)) {
+		return value.map((tag) => String(tag).trim()).filter(Boolean);
+	}
+
+	if (typeof value === 'string' && value.trim() !== '') {
+		return [value.trim()];
+	}
+
+	return [];
+}
+
+const tagColorByName = computed(() => {
+	const map = Object.create(null);
+	for (const tag of props.tags || []) {
+		if (tag?.name) {
+			map[tag.name] = tag.color || '';
+		}
+	}
+	return map;
+});
+
+const CONTACTS_COLUMNS_STORAGE_KEY = 'admin.contacts.visibleColumns';
+
+const toggleableColumns = [
+	{ key: 'category', header: 'Category' },
+	{ key: 'company', header: 'Company' },
+	{ key: 'email', header: 'Email' },
+	{ key: 'phone', header: 'Phone' },
+	{ key: 'phone2', header: 'Phone 2' },
+	{ key: 'city', header: 'City' },
+	{ key: 'assigned', header: 'Assigned to' },
+	{ key: 'tags', header: 'Tags' },
+	{ key: 'added', header: 'Added' },
+];
+
+const defaultVisibleColumnKeys = toggleableColumns.map((column) => column.key);
+
+function loadVisibleColumnKeys() {
+	try {
+		const raw = localStorage.getItem(CONTACTS_COLUMNS_STORAGE_KEY);
+		if (!raw) return [...defaultVisibleColumnKeys];
+
+		const parsed = JSON.parse(raw);
+		if (!Array.isArray(parsed)) return [...defaultVisibleColumnKeys];
+
+		const allowed = new Set(defaultVisibleColumnKeys);
+		const selected = parsed.map(String).filter((key) => allowed.has(key));
+		return selected.length ? selected : [...defaultVisibleColumnKeys];
+	} catch {
+		return [...defaultVisibleColumnKeys];
+	}
+}
+
+const visibleColumnKeys = ref(loadVisibleColumnKeys());
+
+function isColumnVisible(key) {
+	return visibleColumnKeys.value.includes(key);
+}
+
+function persistVisibleColumns(keys) {
+	try {
+		localStorage.setItem(CONTACTS_COLUMNS_STORAGE_KEY, JSON.stringify(Array.isArray(keys) ? keys : []));
+	} catch {
+		// Ignore storage failures (private mode / quota).
+	}
+}
+
 const filters = reactive({
 	tenant_id: props.filters?.tenant_id || '',
 	search: props.filters?.search || '',
 	assigned_to: props.filters?.assigned_to || '',
-	tag: props.filters?.tag || '',
+	tag: selectedTagFilter(props.filters?.tag),
+	category_id: props.filters?.category_id ? String(props.filters.category_id) : '',
 });
 
 const filteredTenants = ref([]);
@@ -697,7 +888,8 @@ function applyFilters() {
 function resetFilters() {
 	filters.search = '';
 	filters.assigned_to = '';
-	filters.tag = '';
+	filters.tag = [];
+	filters.category_id = '';
 	applyFilters();
 }
 
@@ -768,8 +960,27 @@ const contactForm = useForm({
 	postal_code: '',
 	country: '',
 	assigned_to: '',
+	view_only: false,
+	contact_category_id: '',
 	tagsInput: '',
 });
+
+watch(
+	() => contactForm.assigned_to,
+	(assignedTo) => {
+		if (!assignedTo) {
+			contactForm.view_only = false;
+		}
+	},
+);
+
+function formError(field) {
+	const value = contactForm.errors[field];
+	if (Array.isArray(value)) {
+		return value[0] || '';
+	}
+	return value || '';
+}
 
 function emptyContactForm() {
 	contactForm.first_name = '';
@@ -784,6 +995,8 @@ function emptyContactForm() {
 	contactForm.postal_code = '';
 	contactForm.country = '';
 	contactForm.assigned_to = '';
+	contactForm.view_only = false;
+	contactForm.contact_category_id = '';
 	contactForm.tagsInput = '';
 }
 
@@ -809,6 +1022,8 @@ function openEditModal(contact) {
 	contactForm.postal_code = contact.postalCode || '';
 	contactForm.country = contact.country || '';
 	contactForm.assigned_to = contact.assignedTo ? String(contact.assignedTo) : '';
+	contactForm.view_only = Boolean(contact.viewOnly);
+	contactForm.contact_category_id = contact.categoryId ? String(contact.categoryId) : '';
 	contactForm.tagsInput = (contact.tags || []).join(', ');
 	contactModalVisible.value = true;
 }
@@ -832,6 +1047,8 @@ function contactPayloadFromForm() {
 		postal_code: contactForm.postal_code,
 		country: contactForm.country,
 		assigned_to: contactForm.assigned_to || null,
+		view_only: Boolean(contactForm.view_only && contactForm.assigned_to),
+		contact_category_id: contactForm.contact_category_id || null,
 		tags,
 		tenant_id: filters.tenant_id || undefined,
 	};
@@ -883,6 +1100,42 @@ const newNoteReminderEnabled = ref(false);
 const newNoteReminderAt = ref('');
 const noteEditReminderEnabled = ref(false);
 const noteEditReminderAt = ref('');
+
+const activeContactDetailRows = computed(() => {
+	const contact = activeContact.value;
+	if (!contact) {
+		return [];
+	}
+
+	const location = [contact.address, contact.city, contact.state, contact.postalCode, contact.country]
+		.map((part) => String(part || '').trim())
+		.filter(Boolean)
+		.join(', ');
+
+	const assigneeName = String(contact.assignedToName || '').trim();
+	const assignee = assigneeName || assignedUserName(contact.assignedTo);
+	const website = String(contact.website || '').trim();
+	const websiteHref = website
+		? (/^https?:\/\//i.test(website) ? website : `https://${website}`)
+		: '';
+
+	const rows = [
+		{ label: 'Email', value: String(contact.email || '').trim(), href: contact.email ? `mailto:${contact.email}` : '' },
+		{ label: 'Phone', value: String(contact.phone || '').trim(), href: contact.phone ? `tel:${contact.phone}` : '' },
+		{ label: 'Phone 2', value: String(contact.phone2 || '').trim(), href: contact.phone2 ? `tel:${contact.phone2}` : '' },
+		{ label: 'Address', value: location },
+		{ label: 'Assigned to', value: assignee === '—' ? '' : assignee },
+		{ label: 'Source', value: String(contact.source || '').trim() },
+		{ label: 'Type', value: String(contact.type || '').trim() },
+		{ label: 'Website', value: website, href: websiteHref, external: Boolean(websiteHref) },
+		{ label: 'Business', value: String(contact.businessInfo || '').trim() },
+		{ label: 'Birthday', value: String(contact.dateOfBirth || '').trim() },
+		{ label: 'Timezone', value: String(contact.timezone || '').trim() },
+		{ label: 'Added', value: contact.dateAdded ? formatAddedDate(contact.dateAdded) : '' },
+	];
+
+	return rows.filter((row) => row.value && row.value !== '—');
+});
 
 async function openNotesDrawer(contact) {
 	activeContact.value = contact;

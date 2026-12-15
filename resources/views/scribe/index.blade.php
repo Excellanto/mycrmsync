@@ -11788,11 +11788,11 @@ Use <code>POST /api/crm/media/process-batch</code> to create the CRM note with a
                                     </div>
                                             <div class="sl-flex-1 sl-h-px sl-mx-3"></div>
                         <div class="sl-flex sl-items-center">
-                                                            <span class="sl-ml-2 sl-text-warning">required</span>
+                                                            <span class="sl-ml-2 sl-text-muted">optional</span>
                                                                                 </div>
                                         </div>
                 <div class="sl-prose sl-markdown-viewer" style="font-size: 12px;">
-            <p>CRM contact id.</p>
+            <p>CRM contact id. Omit when the recording is not tied to a contact.</p>
         </div>
                                             <div class="sl-stack sl-stack--horizontal sl-stack--2 sl-flex sl-flex-row sl-items-baseline sl-text-muted">
                 <span>Example:</span> <!-- <span> important for spacing -->

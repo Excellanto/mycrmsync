@@ -66,6 +66,7 @@ Route::prefix('crm')
         Route::post('/contacts/delete', [GhlCompatController::class, 'deleteContact'])->name('api.crm.contacts.destroy');
         Route::get('/users', [GhlCompatController::class, 'listUsers'])->name('api.crm.users.index');
         Route::get('/tags', [GhlCompatController::class, 'listLocationTags'])->name('api.crm.tags.index');
+        Route::get('/contact-categories', [GhlCompatController::class, 'listContactCategories'])->name('api.crm.contact-categories.index');
 
         Route::post('/contacts/add/tags', [GhlCompatController::class, 'addContactTags'])->name('api.crm.contacts.tags.store');
 

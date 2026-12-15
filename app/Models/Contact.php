@@ -23,7 +23,9 @@ class Contact extends Model
         'business_info',
         'source',
         'type',
+        'contact_category_id',
         'assigned_to',
+        'view_only',
         'city',
         'state',
         'postal_code',
@@ -39,6 +41,7 @@ class Contact extends Model
     protected $casts = [
         'tags' => 'array',
         'date_of_birth' => 'date',
+        'view_only' => 'boolean',
     ];
 
     public function tenant(): BelongsTo
@@ -51,6 +54,11 @@ class Contact extends Model
         return $this->belongsTo(User::class, 'assigned_to');
     }
 
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(ContactCategory::class, 'contact_category_id');
+    }
+
     public function notes(): HasMany
     {
         return $this->hasMany(ContactNote::class)->orderByDesc('created_at');
@@ -59,5 +67,16 @@ class Contact extends Model
     public function scopeForTenantId(Builder $query, int $tenantId): Builder
     {
         return $query->where($query->qualifyColumn('tenant_id'), $tenantId);
+    }
+
+    /**
+     * Contacts marked view-only appear only for the user they are assigned to.
+     */
+    public function scopeVisibleTo(Builder $query, User $viewer): Builder
+    {
+        return $query->where(function (Builder $visible) use ($viewer): void {
+            $visible->where($visible->qualifyColumn('view_only'), false)
+                ->orWhere($visible->qualifyColumn('assigned_to'), $viewer->id);
+        });
     }
 }

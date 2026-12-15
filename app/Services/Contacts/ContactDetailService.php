@@ -23,7 +23,7 @@ final class ContactDetailService
     ) {}
 
     /**
-     * @return array{contact: array<string, mixed>, calls: array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int}}
+     * @return array{contact: array<string, mixed>, calls: array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int, last_call_made: string}}
      */
     public function detailForRequest(Tenant $tenant, User $user, ?string $contactId, ?string $phone): array
     {

@@ -1907,13 +1907,13 @@ endpoints:
       contact_id:
         custom: []
         name: contact_id
-        description: 'CRM contact id.'
-        required: true
+        description: 'CRM contact id. Omit when the recording is not tied to a contact.'
+        required: false
         example: 550e8400-e29b-41d4-a716-446655440000
         type: string
         enumValues: []
         exampleWasSpecified: true
-        nullable: false
+        nullable: true
         deprecated: false
       audio:
         custom: []

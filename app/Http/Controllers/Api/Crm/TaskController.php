@@ -34,6 +34,7 @@ final class TaskController extends Controller
      *
      * Includes reminder tasks. A task with no assignees is visible to every user in the tenant.
      * A task with assignees is visible only to those users.
+     * `voice_note` is the attached recording, or null when the task has none.
      *
      * @queryParam user_id int required Must match the authenticated user. Example: 1
      * @queryParam status string Optional. `open` (default), `in_progress`, `completed`, `cancelled`, or `all`. Example: open
@@ -72,8 +73,10 @@ final class TaskController extends Controller
      * @bodyParam due_at string required ISO 8601 due time. Example: 2026-10-04T15:00:00+05:30
      * @bodyParam contactId string CRM contact id. Required for GoHighLevel. Example: 8YoUU2pqEmnI8AoTSLhR
      * @bodyParam contact_name string Optional display name. Example: Jane Doe
+     * @bodyParam voice_note file Optional recorded audio attached to this task (max 50 MB). Send as multipart/form-data.
+     * @bodyParam voice_note_duration_sec int Optional length of the recording in seconds. Example: 18
      *
-     * @response 200 {"success":true,"message":"Task saved.","data":{"task":{"id":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","is_reminder":false,"status":"open"}}}
+     * @response 200 {"success":true,"message":"Task saved.","data":{"task":{"id":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","is_reminder":false,"status":"open","voice_note":{"file_name":"recording.webm","filetype":"webm","mime_type":"audio/webm","recording_url":"https://example.com/surl/ABCD1234","recording_url_long":"https://storage.example/recording.webm","fileshorturl":"https://example.com/surl/ABCD1234","fileslongurl":"https://storage.example/recording.webm","duration_sec":18,"is_audio":true}}}}
      */
     public function store(Request $request): JsonResponse
     {
@@ -87,8 +90,10 @@ final class TaskController extends Controller
             'contact_id' => ['nullable', 'string', 'max:191'],
             'contact_name' => ['nullable', 'string', 'max:255'],
             'assignee_ids' => ['nullable', 'array'],
-            'assignee_ids.*' => ['integer'],
+            'assignee_ids.*' => ['nullable', 'integer'],
             'status' => ['nullable', 'string', 'in:'.implode(',', CrmTask::STATUSES)],
+            'voice_note' => ['nullable', 'file', 'mimetypes:audio/*,video/mp4,video/webm,application/octet-stream,application/ogg', 'max:51200'],
+            'voice_note_duration_sec' => ['nullable', 'integer', 'min:0', 'max:7200'],
         ]);
 
         $create = [
@@ -103,6 +108,10 @@ final class TaskController extends Controller
         }
         if ($request->exists('status')) {
             $create['status'] = $data['status'] ?? CrmTask::STATUS_OPEN;
+        }
+        if ($request->hasFile('voice_note')) {
+            $create['voice_note'] = $request->file('voice_note');
+            $create['voice_note_duration_sec'] = $data['voice_note_duration_sec'] ?? null;
         }
 
         $task = $this->tasks->create($user, $tenant, $create);
@@ -124,6 +133,9 @@ final class TaskController extends Controller
      * @bodyParam due_at string required ISO 8601 due time. Example: 2026-10-04T15:00:00+05:30
      * @bodyParam contactId string Optional CRM contact id. Example: 8YoUU2pqEmnI8AoTSLhR
      * @bodyParam contact_name string Optional display name. Example: Jane Doe
+     * @bodyParam voice_note file Optional replacement recording (max 50 MB). Send as multipart/form-data.
+     * @bodyParam voice_note_duration_sec int Optional length of the replacement recording in seconds. Example: 18
+     * @bodyParam remove_voice_note boolean Optional. Set true to remove the current voice note when no new file is sent.
      */
     public function update(Request $request): JsonResponse
     {
@@ -138,8 +150,11 @@ final class TaskController extends Controller
             'contact_id' => ['nullable', 'string', 'max:191'],
             'contact_name' => ['nullable', 'string', 'max:255'],
             'assignee_ids' => ['nullable', 'array'],
-            'assignee_ids.*' => ['integer'],
+            'assignee_ids.*' => ['nullable', 'integer'],
             'status' => ['nullable', 'string', 'in:'.implode(',', CrmTask::STATUSES)],
+            'voice_note' => ['nullable', 'file', 'mimetypes:audio/*,video/mp4,video/webm,application/octet-stream,application/ogg', 'max:51200'],
+            'voice_note_duration_sec' => ['nullable', 'integer', 'min:0', 'max:7200'],
+            'remove_voice_note' => ['sometimes', 'boolean'],
         ]);
 
         $payload = [
@@ -161,6 +176,12 @@ final class TaskController extends Controller
         }
         if ($request->exists('status')) {
             $payload['status'] = $data['status'] ?? CrmTask::STATUS_OPEN;
+        }
+        if ($request->hasFile('voice_note')) {
+            $payload['voice_note'] = $request->file('voice_note');
+            $payload['voice_note_duration_sec'] = $data['voice_note_duration_sec'] ?? null;
+        } elseif ($request->boolean('remove_voice_note')) {
+            $payload['remove_voice_note'] = true;
         }
 
         $updated = $this->tasks->update($user, $task, $payload);

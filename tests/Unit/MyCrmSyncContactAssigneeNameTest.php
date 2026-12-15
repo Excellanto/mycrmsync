@@ -24,5 +24,6 @@ final class MyCrmSyncContactAssigneeNameTest extends TestCase
 
         $this->assertSame('9', $mapped['assignedTo']);
         $this->assertSame('Grace Hopper', $mapped['assignedToName']);
+        $this->assertFalse($mapped['viewOnly']);
     }
 }

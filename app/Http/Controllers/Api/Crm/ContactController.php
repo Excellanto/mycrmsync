@@ -35,7 +35,7 @@ final class ContactController extends Controller
      * @queryParam contactId string optional CRM contact id. Required when `phone` is omitted. Example: 550e8400-e29b-41d4-a716-446655440000
      * @queryParam phone string optional Contact phone number. Required when `contactId` is omitted. Example: +919910023290
      *
-     * @response 200 {"success":true,"message":"OK","data":{"contact":{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","email":"jane@example.com"},"calls":{"total_dialed":4,"total_talk_time":620,"total_received":3,"total_notes":2}}}
+     * @response 200 {"success":true,"message":"OK","data":{"contact":{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","email":"jane@example.com"},"calls":{"total_dialed":4,"total_talk_time":620,"total_received":3,"total_notes":2,"last_call_made":"21st Dec 26 10:15 AM"}}}
      */
     public function show(Request $request): JsonResponse
     {

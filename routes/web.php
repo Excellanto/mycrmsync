@@ -144,6 +144,16 @@ Route::prefix('admin')
             ->middleware('permission:short-urls.view')
             ->name('url-management.index');
 
+        Route::get('/reports', [\App\Http\Controllers\Admin\ReportController::class, 'index'])
+            ->middleware('permission:reports.view')
+            ->name('reports.index');
+        Route::get('/reports/talk-time', [\App\Http\Controllers\Admin\ReportController::class, 'talkTime'])
+            ->middleware('permission:reports.view')
+            ->name('reports.talk-time');
+        Route::get('/reports/talk-time/pdf', [\App\Http\Controllers\Admin\ReportController::class, 'talkTimePdf'])
+            ->middleware('permission:reports.view')
+            ->name('reports.talk-time.pdf');
+
         Route::get('/call-logs', [\App\Http\Controllers\Admin\CallLogController::class, 'index'])
             ->middleware('permission:call-logs.view')
             ->name('call-logs.index');
@@ -184,6 +194,19 @@ Route::prefix('admin')
         Route::delete('/contacts/{contact}/notes/{note}', [\App\Http\Controllers\Admin\ContactController::class, 'destroyNote'])
             ->middleware('permission:contacts.update')
             ->name('contacts.notes.destroy');
+
+        Route::get('/contact-categories', [\App\Http\Controllers\Admin\ContactCategoryController::class, 'index'])
+            ->middleware('permission:contact-categories.view')
+            ->name('contact-categories.index');
+        Route::post('/contact-categories', [\App\Http\Controllers\Admin\ContactCategoryController::class, 'store'])
+            ->middleware('permission:contact-categories.create')
+            ->name('contact-categories.store');
+        Route::put('/contact-categories', [\App\Http\Controllers\Admin\ContactCategoryController::class, 'update'])
+            ->middleware('permission:contact-categories.update')
+            ->name('contact-categories.update');
+        Route::delete('/contact-categories', [\App\Http\Controllers\Admin\ContactCategoryController::class, 'destroy'])
+            ->middleware('permission:contact-categories.delete')
+            ->name('contact-categories.destroy');
 
         Route::get('/tags', [\App\Http\Controllers\Admin\TagController::class, 'index'])
             ->middleware('permission:tags.view')

@@ -21,6 +21,7 @@ final readonly class NormalizedCrmContact
         public string $type = '',
         public string $assignedTo = '',
         public string $assignedToName = '',
+        public bool $viewOnly = false,
         public string $city = '',
         public string $state = '',
         public string $postalCode = '',
@@ -34,6 +35,7 @@ final readonly class NormalizedCrmContact
         public string $website = '',
         public string $timezone = '',
         public string $profilePhoto = '',
+        public string $categoryName = '',
     ) {}
 
     /**
@@ -62,6 +64,7 @@ final readonly class NormalizedCrmContact
             'type' => $this->type,
             'assignedTo' => $this->assignedTo,
             'assignedToName' => $this->assignedToName,
+            'viewOnly' => $this->viewOnly,
             'city' => $this->city,
             'state' => $this->state,
             'postalCode' => $this->postalCode,
@@ -74,6 +77,7 @@ final readonly class NormalizedCrmContact
             'website' => $this->website,
             'timezone' => $this->timezone,
             'profilePhoto' => $this->profilePhoto,
+            'categoryName' => $this->categoryName,
         ];
     }
 

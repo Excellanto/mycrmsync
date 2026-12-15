@@ -2,7 +2,7 @@
 	<div class="min-h-screen flex bg-app">
 		<aside
 			class="sticky top-0 flex h-screen shrink-0 flex-col border-r border-slate-200/90 bg-slate-50 transition-[width] duration-200 ease-out"
-			:class="sidebarCollapsed ? 'w-[4.25rem]' : 'w-64'"
+			:class="sidebarCollapsed ? 'w-[4.25rem]' : 'w-72'"
 		>
 			<div
 				class="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200/80 px-3 py-3"
@@ -141,49 +141,90 @@
 					<span v-show="!sidebarCollapsed" class="truncate">My tasks</span>
 				</Link>
 
-				<Link
-					v-if="showContactManagementNav"
-					:href="route('admin.contacts.index')"
-					:class="navRowClass(isPathActive('/admin/contacts'))"
-					:title="sidebarCollapsed ? 'Contact Management' : undefined"
-				>
-					<span
-						class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
-						:class="iconWrapClass(isPathActive('/admin/contacts'))"
+				<div v-if="showContactManagementModule" :class="sidebarCollapsed ? 'mt-1' : 'mt-2'">
+					<button
+						type="button"
+						:class="[
+							navRowClass(isContactManagementSectionActive),
+							sidebarCollapsed ? 'justify-center' : 'justify-between',
+						]"
+						:title="sidebarCollapsed ? 'Contact Management' : undefined"
+						aria-controls="contact-management-sub"
+						:aria-expanded="contactManagementOpen ? 'true' : 'false'"
+						@click="contactManagementOpen = !contactManagementOpen"
 					>
-						<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-							<path
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								stroke-width="2"
-								d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-							/>
+						<span class="flex min-w-0 items-center gap-3">
+							<span
+								class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
+								:class="iconWrapClass(isContactManagementSectionActive)"
+							>
+								<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+									<path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										stroke-width="2"
+										d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+									/>
+								</svg>
+							</span>
+							<span v-show="!sidebarCollapsed" class="truncate text-left">Contact Management</span>
+						</span>
+						<svg
+							v-show="!sidebarCollapsed"
+							class="h-4 w-4 shrink-0 opacity-70 transition-transform"
+							:class="contactManagementOpen ? 'rotate-180' : 'rotate-0'"
+							fill="none"
+							viewBox="0 0 24 24"
+							stroke="currentColor"
+							aria-hidden="true"
+						>
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
 						</svg>
-					</span>
-					<span v-show="!sidebarCollapsed" class="truncate">Contact Management</span>
-				</Link>
-
-				<Link
-					v-if="showTagManagementNav"
-					:href="route('admin.tags.index')"
-					:class="navRowClass(isPathActive('/admin/tags'))"
-					:title="sidebarCollapsed ? 'Tag Management' : undefined"
-				>
-					<span
-						class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
-						:class="iconWrapClass(isPathActive('/admin/tags'))"
+					</button>
+					<div
+						v-show="contactManagementOpen"
+						id="contact-management-sub"
+						:class="
+							sidebarCollapsed
+								? 'flex flex-col items-center gap-0.5 pt-1'
+								: 'ml-2 space-y-0.5 border-l border-slate-200/90 pl-3 pt-1'
+						"
 					>
-						<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-							<path
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								stroke-width="2"
-								d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z"
-							/>
-						</svg>
-					</span>
-					<span v-show="!sidebarCollapsed" class="truncate">Tag Management</span>
-				</Link>
+						<Link
+							v-if="showContactManagementNav"
+							:href="route('admin.contacts.index')"
+							:class="subNavClass(isPathActive('/admin/contacts'), sidebarCollapsed)"
+							title="Contact"
+						>
+							<svg class="h-4 w-4 shrink-0 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+							</svg>
+							<span v-show="!sidebarCollapsed">Contact</span>
+						</Link>
+						<Link
+							v-if="showContactCategoryNav"
+							:href="route('admin.contact-categories.index')"
+							:class="subNavClass(isPathActive('/admin/contact-categories'), sidebarCollapsed)"
+							title="Contact Category"
+						>
+							<svg class="h-4 w-4 shrink-0 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+							</svg>
+							<span v-show="!sidebarCollapsed">Contact Category</span>
+						</Link>
+						<Link
+							v-if="showTagManagementNav"
+							:href="route('admin.tags.index')"
+							:class="subNavClass(isPathActive('/admin/tags'), sidebarCollapsed)"
+							title="Tag Management"
+						>
+							<svg class="h-4 w-4 shrink-0 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z" />
+							</svg>
+							<span v-show="!sidebarCollapsed">Tag Management</span>
+						</Link>
+					</div>
+				</div>
 
 				<Link
 					v-if="showUrlManagementNav"
@@ -431,6 +472,91 @@
 							</svg>
 							<span v-show="!sidebarCollapsed">Activity Logs</span>
 						</Link>
+					</div>
+				</div>
+
+				<div v-if="showReportsModule" :class="sidebarCollapsed ? 'mt-1' : 'mt-2'">
+					<button
+						type="button"
+						:class="[
+							navRowClass(isReportsSectionActive),
+							sidebarCollapsed ? 'justify-center' : 'justify-between',
+						]"
+						:title="sidebarCollapsed ? 'Reports' : undefined"
+						@click="reportsOpen = !reportsOpen"
+						aria-controls="reports-sub"
+						:aria-expanded="reportsOpen ? 'true' : 'false'"
+					>
+						<span class="flex min-w-0 items-center gap-3">
+							<span
+								class="flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
+								:class="iconWrapClass(isReportsSectionActive)"
+							>
+								<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+									<path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										stroke-width="2"
+										d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+									/>
+								</svg>
+							</span>
+							<span v-show="!sidebarCollapsed" class="truncate text-left">Reports</span>
+						</span>
+						<svg
+							v-show="!sidebarCollapsed"
+							class="h-4 w-4 shrink-0 opacity-70 transition-transform"
+							:class="reportsOpen ? 'rotate-180' : 'rotate-0'"
+							fill="none"
+							viewBox="0 0 24 24"
+							stroke="currentColor"
+							aria-hidden="true"
+						>
+							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+						</svg>
+					</button>
+					<div
+						v-show="reportsOpen"
+						id="reports-sub"
+						:class="
+							sidebarCollapsed
+								? 'flex flex-col items-center gap-0.5 pt-1'
+								: 'ml-2 space-y-0.5 border-l border-slate-200/90 pl-3 pt-1'
+						"
+					>
+						<Link
+							v-if="showTalkTimeReportNav"
+							:href="route('admin.reports.talk-time')"
+							:class="subNavClass(isPathActive('/admin/reports/talk-time'), sidebarCollapsed)"
+							title="Talk time"
+						>
+							<svg class="h-4 w-4 shrink-0 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+								<path
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									stroke-width="2"
+									d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+								/>
+							</svg>
+							<span v-show="!sidebarCollapsed">Talk time</span>
+						</Link>
+						<span
+							v-for="item in lockedReportNavItems"
+							:key="item.key"
+							class="flex cursor-not-allowed items-center rounded-md text-sm text-slate-400"
+							:class="sidebarCollapsed ? 'min-w-0 justify-center gap-0 px-2 py-2' : 'gap-2 px-2 py-1.5'"
+							:title="`${item.label} (coming soon)`"
+						>
+							<svg class="h-4 w-4 shrink-0 opacity-70" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+								<path
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									stroke-width="2"
+									d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+								/>
+							</svg>
+							<span v-show="!sidebarCollapsed" class="truncate">{{ item.label }}</span>
+						</span>
 					</div>
 				</div>
 
@@ -731,9 +857,20 @@ function subNavClass(active, rail = false) {
 }
 
 const userMgmtOpen = ref(false);
+const contactManagementOpen = ref(false);
 const apiManagementOpen = ref(false);
 const configurationsOpen = ref(false);
 const settingsOpen = ref(false);
+const reportsOpen = ref(true);
+
+const lockedReportNavItems = [
+	{ key: 'call-activity', label: 'Call activity' },
+	{ key: 'missed-follow-up', label: 'Missed follow-up' },
+	{ key: 'contact-interaction', label: 'Contact interaction' },
+	{ key: 'recordings', label: 'Recordings' },
+	{ key: 'tasks-reminders', label: 'Tasks & reminders' },
+	{ key: 'system-activity', label: 'System activity' },
+];
 
 const user = computed(() => page.props.auth?.user || null);
 const impersonation = computed(() => page.props.impersonation || { active: false, impersonator_name: null });
@@ -870,6 +1007,21 @@ const showTasksNav = computed(() => {
 	return canShowNav('nav.crm.tasks.show', 'tasks.view');
 });
 
+const showReportsModule = computed(() => {
+	if (!contactManagementAvailable.value) return false;
+	if (showAllMenus.value) return true;
+	if (canShowNav('nav.reports.show', 'reports.view')) return true;
+	return canShowNav('nav.reports.talk-time.show', 'reports.view');
+});
+
+const showTalkTimeReportNav = computed(() => {
+	if (!showReportsModule.value) return false;
+	if (showAllMenus.value) return true;
+	return canShowNav('nav.reports.talk-time.show', 'reports.view');
+});
+
+const isReportsSectionActive = computed(() => pathMatchesPrefix('/admin/reports'));
+
 const showContactManagementNav = computed(() => {
 	if (!contactManagementAvailable.value) return false;
 	if (showAllMenus.value) return true;
@@ -882,6 +1034,23 @@ const showTagManagementNav = computed(() => {
 	if (showAllMenus.value) return true;
 	return canShowNav('nav.contact-management.tags.show', 'tags.view');
 });
+
+const showContactCategoryNav = computed(() => {
+	if (!contactManagementAvailable.value) return false;
+	if (showAllMenus.value) return true;
+	return canShowNav('nav.contact-management.categories.show', 'contact-categories.view');
+});
+
+const showContactManagementModule = computed(
+	() => showContactManagementNav.value || showContactCategoryNav.value || showTagManagementNav.value
+);
+
+const isContactManagementSectionActive = computed(
+	() =>
+		pathMatchesPrefix('/admin/contacts') ||
+		pathMatchesPrefix('/admin/contact-categories') ||
+		pathMatchesPrefix('/admin/tags')
+);
 
 const showUserMgmtModule = computed(
 	() =>
@@ -984,6 +1153,22 @@ const showEmailManagementNav = computed(() => false);
 const showConfigurationsModule = computed(() => showEmailManagementNav.value);
 
 watch(
+	isContactManagementSectionActive,
+	(active) => {
+		if (active) contactManagementOpen.value = true;
+	},
+	{ immediate: true }
+);
+
+watch(
+	isReportsSectionActive,
+	(active) => {
+		if (active) reportsOpen.value = true;
+	},
+	{ immediate: true }
+);
+
+watch(
 	bypassNavGranular,
 	(master) => {
 		if (!master) return;
@@ -1046,6 +1231,9 @@ onMounted(() => {
 	}
 	if (isActivePath('/admin/configurations')) {
 		configurationsOpen.value = true;
+	}
+	if (isActivePath('/admin/reports')) {
+		reportsOpen.value = true;
 	}
 });
 

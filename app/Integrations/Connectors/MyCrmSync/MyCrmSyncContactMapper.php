@@ -12,7 +12,7 @@ final class MyCrmSyncContactMapper
 {
     public function mapContact(Contact $contact): NormalizedCrmContact
     {
-        $contact->loadMissing('assignedUser');
+        $contact->loadMissing(['assignedUser', 'category:id,name']);
 
         $firstName = trim((string) $contact->first_name);
         $lastName = trim((string) $contact->last_name);
@@ -33,6 +33,7 @@ final class MyCrmSyncContactMapper
             type: trim((string) $contact->type),
             assignedTo: $contact->assigned_to !== null ? (string) $contact->assigned_to : '',
             assignedToName: trim((string) ($contact->assignedUser?->name ?? '')),
+            viewOnly: (bool) $contact->view_only,
             city: trim((string) $contact->city),
             state: trim((string) $contact->state),
             postalCode: trim((string) $contact->postal_code),
@@ -45,6 +46,7 @@ final class MyCrmSyncContactMapper
             website: trim((string) $contact->website),
             timezone: trim((string) $contact->timezone),
             profilePhoto: trim((string) $contact->profile_photo),
+            categoryName: trim((string) ($contact->category?->name ?? '')),
         );
     }
 

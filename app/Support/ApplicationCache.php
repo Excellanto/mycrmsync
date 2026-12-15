@@ -167,8 +167,8 @@ final class ApplicationCache
     }
 
     /**
-     * @param  callable(): list<array{id: string, name: string}>  $resolver
-     * @return list<array{id: string, name: string}>
+     * @param  callable(): list<array{id: string, name: string, color: string|null}>  $resolver
+     * @return list<array{id: string, name: string, color: string|null}>
      */
     public static function rememberContactTags(int $tenantId, callable $resolver): array
     {

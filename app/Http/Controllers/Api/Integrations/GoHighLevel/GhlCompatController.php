@@ -44,6 +44,8 @@ final class GhlCompatController extends Controller
     /**
      * List contacts
      *
+     * MyCrmSync contacts with view only turned on are listed only for the user they are assigned to. `meta.total` excludes the rest.
+     *
      * @queryParam user_id int required Must match the authenticated user (same as OTP verify response). Example: 1
      * @queryParam limit int Optional. Page size 1–100.
      * @queryParam assigned_to int Optional. **MyCrmSync:** local user id. Returns only contacts assigned to that user. `assignedTo` is accepted as an alias. Example: 42
@@ -52,7 +54,7 @@ final class GhlCompatController extends Controller
      * @queryParam sort_dir string Optional. **MyCrmSync:** `asc` or `desc` (defaults: `asc` for name, `desc` otherwise). Example: desc
      * @queryParam fields string Optional. **Zoho only:** comma-separated Zoho Contacts API field names (max 50). Defaults to fields required for MysimConnect’s normalized contact shape. Example: First_Name,Last_Name,Email
      *
-     * @response 200 {"contacts":[{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","calls":{"total_dialed":4,"total_talk_time":620,"total_received":3,"total_notes":2}}],"meta":{"total":1}}
+     * @response 200 {"contacts":[{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","calls":{"total_dialed":4,"total_talk_time":620,"total_received":3,"total_notes":2,"last_call_made":"21st Dec 26 10:15 AM"}}],"meta":{"total":1}}
      */
     public function listContacts(Request $request): JsonResponse
     {
@@ -72,7 +74,8 @@ final class GhlCompatController extends Controller
 
             return $this->proxyContacts(fn () => $this->myCrmSync->listContacts(
                 $tenant,
-                $this->queryWithoutLocalContext($request, $tenant)
+                $this->queryWithoutLocalContext($request, $tenant),
+                $user,
             ), $tenant, $user);
         }
 
@@ -92,6 +95,8 @@ final class GhlCompatController extends Controller
     /**
      * Search contacts
      *
+     * MyCrmSync contacts with view only turned on are returned only for the user they are assigned to. `meta.total` excludes the rest.
+     *
      * @bodyParam user_id int required Must match the authenticated user (same as OTP verify response). Example: 1
      * @bodyParam query string Optional. Example: jane@example.com
      * @bodyParam pageLimit int Optional. Example: 20
@@ -101,7 +106,7 @@ final class GhlCompatController extends Controller
      * @bodyParam sort_dir string Optional. **MyCrmSync:** `asc` or `desc`. Example: asc
      * @bodyParam fields string Optional. **Zoho only:** comma-separated Contacts field API names forwarded to `/Contacts/search`. Example: First_Name,Last_Name,Email
      *
-     * @response 200 {"contacts":[{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","calls":{"total_dialed":4,"total_talk_time":620,"total_received":3,"total_notes":2}}],"total":1}
+     * @response 200 {"contacts":[{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","calls":{"total_dialed":4,"total_talk_time":620,"total_received":3,"total_notes":2,"last_call_made":"21st Dec 26 10:15 AM"}}],"total":1}
      */
     public function searchContacts(Request $request): JsonResponse
     {
@@ -122,7 +127,8 @@ final class GhlCompatController extends Controller
 
             return $this->proxyContacts(fn () => $this->myCrmSync->searchContacts(
                 $tenant,
-                $this->bodyWithoutLocalContext($request, $tenant)
+                $this->bodyWithoutLocalContext($request, $tenant),
+                $user,
             ), $tenant, $user);
         }
 
@@ -143,7 +149,8 @@ final class GhlCompatController extends Controller
      * Best-match contact by name
      *
      * Ranks MyCrmSync contacts by how closely the display name matches a two- or three-word query.
-     * Word order does not matter. Zoho and GoHighLevel return 422 because their contacts are not stored in full here.
+     * Word order does not matter. Contacts with view only turned on are ranked only for the user they are assigned to.
+     * Zoho and GoHighLevel return 422 because their contacts are not stored in full here.
      *
      * @bodyParam user_id int required Must match the authenticated user (same as OTP verify response). Example: 1
      * @bodyParam query string required Name text, one to three words. Example: Jane Marie Doe
@@ -179,7 +186,8 @@ final class GhlCompatController extends Controller
         return $this->proxyArray(function () use ($request, $tenant, $user) {
             [$json, $status] = $this->myCrmSync->matchContacts(
                 $tenant,
-                $this->bodyWithoutLocalContext($request, $tenant)
+                $this->bodyWithoutLocalContext($request, $tenant),
+                $user,
             );
 
             return [$this->enrichNameMatch($tenant, $user, $json), $status];
@@ -237,6 +245,29 @@ final class GhlCompatController extends Controller
         }
 
         return $this->proxyArray(fn () => $this->ghl->listLocationTags($tenant));
+    }
+
+    /**
+     * Contact categories for the authenticated company.
+     *
+     * MyCrmSync returns the company's categories. Other CRMs return an empty list.
+     *
+     * @queryParam user_id int required Must match the authenticated user. Example: 1
+     *
+     * @response 200 {"categories":[{"id":1,"name":"Customer"}],"meta":{"total":1}}
+     */
+    public function listContactCategories(Request $request): JsonResponse
+    {
+        ['tenant' => $tenant] = $this->resolveAuthenticatedContext($request);
+
+        if (! CrmApiClientResolver::isMyCrmSyncTenant($tenant)) {
+            return response()->json([
+                'categories' => [],
+                'meta' => ['total' => 0],
+            ]);
+        }
+
+        return $this->proxyArray(fn () => $this->myCrmSync->listContactCategories($tenant));
     }
 
     /**
@@ -306,12 +337,13 @@ final class GhlCompatController extends Controller
      * @bodyParam tags string[] optional Tag labels. Example: ["lead","vip"]
      * @bodyParam source string optional Lead source. Example: mobile app
      * @bodyParam assignedTo string optional Assigned user id in the integrated CRM. Also accepts `assigned_to`. Example: 5
+     * @bodyParam viewOnly boolean optional **MyCrmSync.** When true, the contact is listed only for the assigned user. Requires `assignedTo`. Also accepts `view_only`. Example: true
      *
-     * @response 201 {"success":true,"status":true,"contact":{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","email":"jane@example.com","city":"Mumbai","postalCode":"400001"}}
+     * @response 201 {"success":true,"status":true,"contact":{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","email":"jane@example.com","city":"Mumbai","postalCode":"400001","viewOnly":false}}
      */
     public function createContact(Request $request): JsonResponse
     {
-        ['tenant' => $tenant] = $this->resolveAuthenticatedContext($request);
+        ['user' => $user, 'tenant' => $tenant] = $this->resolveAuthenticatedContext($request);
 
         $data = $request->validate($this->contactFieldInputRules());
 
@@ -327,7 +359,7 @@ final class GhlCompatController extends Controller
         $payload = $this->bodyWithoutLocalContext($request, $tenant);
 
         if (CrmApiClientResolver::isMyCrmSyncTenant($tenant)) {
-            return $this->proxyArray(fn () => $this->myCrmSync->createContact($tenant, $payload));
+            return $this->proxyArray(fn () => $this->myCrmSync->createContact($tenant, $payload, $user));
         }
 
         if ($this->isZohoTenant($tenant)) {
@@ -359,12 +391,13 @@ final class GhlCompatController extends Controller
      * @bodyParam tags string[] optional Tag labels. Example: ["lead","vip"]
      * @bodyParam source string optional Lead source. Example: mobile app
      * @bodyParam assignedTo string optional Assigned user id in the integrated CRM. Also accepts `assigned_to`. Example: 5
+     * @bodyParam viewOnly boolean optional **MyCrmSync.** When true, the contact is listed only for the assigned user. Requires `assignedTo`. Also accepts `view_only`. Omitted values are left unchanged. Example: true
      *
-     * @response 200 {"success":true,"status":true,"contact":{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","email":"jane@example.com","city":"Mumbai","postalCode":"400001"}}
+     * @response 200 {"success":true,"status":true,"contact":{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","email":"jane@example.com","city":"Mumbai","postalCode":"400001","viewOnly":true}}
      */
     public function updateContact(Request $request): JsonResponse
     {
-        ['tenant' => $tenant] = $this->resolveAuthenticatedContext($request);
+        ['user' => $user, 'tenant' => $tenant] = $this->resolveAuthenticatedContext($request);
 
         $data = $request->validate(array_merge(
             $this->contactIdInputRules(),
@@ -386,7 +419,7 @@ final class GhlCompatController extends Controller
         ]);
 
         if (CrmApiClientResolver::isMyCrmSyncTenant($tenant)) {
-            return $this->proxyArray(fn () => $this->myCrmSync->updateContact($tenant, $contactId, $payload));
+            return $this->proxyArray(fn () => $this->myCrmSync->updateContact($tenant, $contactId, $payload, $user));
         }
 
         if ($this->isZohoTenant($tenant)) {
@@ -719,6 +752,8 @@ final class GhlCompatController extends Controller
             'type' => ['nullable', 'string', 'max:255'],
             'assignedTo' => ['nullable', 'string', 'max:255'],
             'assigned_to' => ['nullable', 'string', 'max:255'],
+            'viewOnly' => ['nullable', 'boolean'],
+            'view_only' => ['nullable', 'boolean'],
             'tags' => ['nullable', 'array'],
             'tags.*' => ['string', 'max:255'],
         ];

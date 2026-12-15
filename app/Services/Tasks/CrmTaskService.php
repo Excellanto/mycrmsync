@@ -20,6 +20,7 @@ final class CrmTaskService
         private readonly CrmTaskExternalSync $external,
         private readonly GoHighLevelApiClient $ghl,
         private readonly ZohoCrmApiClient $zoho,
+        private readonly TaskVoiceNoteService $voiceNotes,
     ) {}
 
     /**
@@ -81,6 +82,14 @@ final class CrmTaskService
             : [];
         $this->syncAssignees($task, $tenant, $assigneeIds);
 
+        try {
+            $this->voiceNotes->apply($user, $tenant, $task, $data);
+        } catch (ValidationException $e) {
+            $task->delete();
+
+            throw $e;
+        }
+
         $this->external->push($task->fresh(['user:id,name,intsysuser']));
 
         return $task->fresh(['user:id,name', 'assignees:id,name']);
@@ -115,6 +124,8 @@ final class CrmTaskService
         if (array_key_exists('assignee_ids', $data)) {
             $this->syncAssignees($task, $tenant, (array) $data['assignee_ids']);
         }
+
+        $this->voiceNotes->apply($user, $tenant, $task, $data);
 
         $nextStatus = array_key_exists('status', $data) ? $this->taskStatus($data['status']) : null;
         if ($nextStatus !== null && $nextStatus !== $task->status) {
@@ -319,7 +330,7 @@ final class CrmTaskService
     /**
      * @return list<array{id: string, name: string}>
      */
-    public function searchContacts(Tenant $tenant, string $term): array
+    public function searchContacts(Tenant $tenant, string $term, ?User $viewer = null): array
     {
         $term = trim($term);
         if (mb_strlen($term) < 2) {
@@ -329,6 +340,7 @@ final class CrmTaskService
         if (CrmApiClientResolver::isMyCrmSyncTenant($tenant)) {
             return Contact::query()
                 ->forTenantId((int) $tenant->id)
+                ->when($viewer !== null, fn ($query) => $query->visibleTo($viewer))
                 ->where(function ($query) use ($term): void {
                     $like = '%'.$term.'%';
                     $query->where('first_name', 'ilike', $like)
@@ -443,6 +455,7 @@ final class CrmTaskService
             'external_provider' => $task->external_provider,
             'external_id' => $task->external_id,
             'sync_error' => $task->sync_error,
+            'voice_note' => $this->voiceNotes->payload($task),
         ];
     }
 

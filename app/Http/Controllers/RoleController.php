@@ -86,8 +86,9 @@ class RoleController extends Controller
 
         // Contact Management (MyCrmSync)
         $contactMgmtSubs = [
-            'Contacts' => $permissions->filter(fn ($p) => str_starts_with($p->name, 'contacts.') || $p->name === 'nav.contact-management.contacts.show')->sortBy('name')->values(),
-            'Tags' => $permissions->filter(fn ($p) => str_starts_with($p->name, 'tags.') || $p->name === 'nav.contact-management.tags.show')->sortBy('name')->values(),
+            'Contact' => $permissions->filter(fn ($p) => str_starts_with($p->name, 'contacts.') || $p->name === 'nav.contact-management.contacts.show')->sortBy('name')->values(),
+            'Contact Category' => $permissions->filter(fn ($p) => str_starts_with($p->name, 'contact-categories.') || $p->name === 'nav.contact-management.categories.show')->sortBy('name')->values(),
+            'Tag Management' => $permissions->filter(fn ($p) => str_starts_with($p->name, 'tags.') || $p->name === 'nav.contact-management.tags.show')->sortBy('name')->values(),
         ];
         $contactMgmtSubs = array_filter($contactMgmtSubs, fn ($arr) => $arr->isNotEmpty());
         foreach ($contactMgmtSubs as $subs) {
@@ -95,6 +96,20 @@ class RoleController extends Controller
         }
         if (! empty($contactMgmtSubs)) {
             $result['Contact Management'] = $contactMgmtSubs;
+        }
+
+        // Reports (MyCrmSync)
+        $reportsSubs = [
+            'Talk Time' => $permissions->filter(
+                fn ($p) => $p->name === 'reports.view' || $p->name === 'nav.reports.talk-time.show'
+            )->sortBy('name')->values(),
+        ];
+        $reportsSubs = array_filter($reportsSubs, fn ($arr) => $arr->isNotEmpty());
+        foreach ($reportsSubs as $subs) {
+            $markPlaced($subs);
+        }
+        if (! empty($reportsSubs)) {
+            $result['Reports'] = $reportsSubs;
         }
 
         // Url Management (top-level module)
@@ -155,6 +170,8 @@ class RoleController extends Controller
             'nav.api-management.show',
             'nav.crm.show',
             'nav.crm.tasks.show',
+            'nav.contact-management.show',
+            'nav.reports.show',
             'nav.url-management.show',
             'nav.user-management.show',
             'nav.settings.show',

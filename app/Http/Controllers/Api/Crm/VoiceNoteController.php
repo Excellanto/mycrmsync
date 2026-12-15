@@ -36,7 +36,7 @@ final class VoiceNoteController extends Controller
      * Use `POST /api/crm/media/process-batch` to create the CRM note with attachments.
      *
      * @bodyParam user_id int required Must match the authenticated user. Example: 1
-     * @bodyParam contact_id string required CRM contact id. Example: 550e8400-e29b-41d4-a716-446655440000
+     * @bodyParam contact_id string optional CRM contact id. Omit when the recording is not tied to a contact. Example: 550e8400-e29b-41d4-a716-446655440000
      * @bodyParam audio file required Recorded audio (AAC/MPEG-4 or other audio/*, max ~50 MB).
      * @bodyParam existing_note_text string optional Text already in the note box; included in the returned note_body preview.
      */
@@ -45,12 +45,13 @@ final class VoiceNoteController extends Controller
         ['user' => $user, 'tenant' => $tenant] = $this->resolveCrmApiContext($request);
 
         $data = $request->validate([
-            'contact_id' => ['required', 'string'],
+            'contact_id' => ['nullable', 'string'],
             'audio' => ['required', 'file', 'mimetypes:audio/*,video/mp4,application/octet-stream,application/ogg', 'max:51200'],
             'existing_note_text' => ['sometimes', 'nullable', 'string'],
         ]);
 
-        $contactId = trim($data['contact_id']);
+        $contactId = trim((string) ($data['contact_id'] ?? ''));
+        $contactId = $contactId !== '' ? $contactId : null;
 
         $audio = $request->file('audio');
         if (! $audio || ! $audio->isValid()) {

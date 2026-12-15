@@ -10,7 +10,9 @@ use App\Models\ContactNote;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\PhoneNormalizer;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 final class ContactCallStatsService
@@ -50,7 +52,7 @@ final class ContactCallStatsService
 
     /**
      * @param  array<string, mixed>  $contact  Normalized contact payload with `id` and `phone`.
-     * @return array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int}
+     * @return array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int, last_call_made: string}
      */
     public function statsForContact(Tenant $tenant, User $user, array $contact): array
     {
@@ -70,7 +72,7 @@ final class ContactCallStatsService
     }
 
     /**
-     * @return array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int}
+     * @return array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int, last_call_made: string}
      */
     public static function emptyStats(): array
     {
@@ -79,12 +81,13 @@ final class ContactCallStatsService
             'total_talk_time' => 0,
             'total_received' => 0,
             'total_notes' => 0,
+            'last_call_made' => 'None',
         ];
     }
 
     /**
      * @param  list<array<string, mixed>>  $contacts
-     * @return array<string, array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int}>
+     * @return array<string, array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int, last_call_made: string}>
      */
     private function batchStatsForContacts(Tenant $tenant, User $user, array $contacts): array
     {
@@ -124,7 +127,10 @@ final class ContactCallStatsService
         }
 
         $contactIdSet = array_fill_keys($contactIds, true);
-        $this->aggregateCallLogs($tenant, $user, $contactIds, $phoneSuffixToContactId, $contactIdSet, $stats);
+        /** @var array<string, CarbonInterface> $lastCallAt */
+        $lastCallAt = [];
+        $this->aggregateCallLogs($tenant, $user, $contactIds, $phoneSuffixToContactId, $contactIdSet, $stats, $lastCallAt);
+        $this->applyLastCallMade($stats, $lastCallAt);
         $this->applyNoteCounts($tenant, $contactIds, $stats);
 
         return $stats;
@@ -134,7 +140,8 @@ final class ContactCallStatsService
      * @param  list<string>  $contactIds
      * @param  array<string, string>  $phoneSuffixToContactId
      * @param  array<string, true>  $contactIdSet
-     * @param  array<string, array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int}>  $stats
+     * @param  array<string, array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int, last_call_made: string}>  $stats
+     * @param  array<string, CarbonInterface>  $lastCallAt
      */
     private function aggregateCallLogs(
         Tenant $tenant,
@@ -143,6 +150,7 @@ final class ContactCallStatsService
         array $phoneSuffixToContactId,
         array $contactIdSet,
         array &$stats,
+        array &$lastCallAt,
     ): void {
         $phoneSuffixes = array_keys($phoneSuffixToContactId);
 
@@ -173,7 +181,7 @@ final class ContactCallStatsService
             });
 
         /** @var Collection<int, CallLog> $logs */
-        $logs = $query->get(['contact_id', 'direction', 'duration_sec', 'phone_e164', 'phone_raw']);
+        $logs = $query->get(['contact_id', 'direction', 'duration_sec', 'phone_e164', 'phone_raw', 'started_at', 'created_at']);
 
         foreach ($logs as $log) {
             $matchedContactId = $this->resolveContactIdForLog($log, $contactIdSet, $phoneSuffixToContactId);
@@ -188,13 +196,49 @@ final class ContactCallStatsService
                 $stats[$matchedContactId]['total_dialed']++;
             } elseif ($log->direction === 'INCOMING') {
                 $stats[$matchedContactId]['total_received']++;
+            } else {
+                continue;
+            }
+
+            $occurredAt = $log->started_at ?? $log->created_at;
+
+            if (! $occurredAt instanceof CarbonInterface) {
+                continue;
+            }
+
+            $current = $lastCallAt[$matchedContactId] ?? null;
+
+            if ($current === null || $occurredAt->greaterThan($current)) {
+                $lastCallAt[$matchedContactId] = $occurredAt;
             }
         }
     }
 
     /**
+     * @param  array<string, array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int, last_call_made: string}>  $stats
+     * @param  array<string, CarbonInterface>  $lastCallAt
+     */
+    private function applyLastCallMade(array &$stats, array $lastCallAt): void
+    {
+        foreach (array_keys($stats) as $contactId) {
+            $stats[$contactId]['last_call_made'] = self::formatLastCallMade($lastCallAt[$contactId] ?? null);
+        }
+    }
+
+    private static function formatLastCallMade(?CarbonInterface $occurredAt): string
+    {
+        if ($occurredAt === null) {
+            return 'None';
+        }
+
+        return Carbon::parse($occurredAt)
+            ->timezone((string) config('app.timezone'))
+            ->format('jS M y g:i A');
+    }
+
+    /**
      * @param  list<string>  $contactIds
-     * @param  array<string, array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int}>  $stats
+     * @param  array<string, array{total_dialed: int, total_talk_time: int, total_received: int, total_notes: int, last_call_made: string}>  $stats
      */
     private function applyNoteCounts(Tenant $tenant, array $contactIds, array &$stats): void
     {

@@ -8,6 +8,7 @@ use App\Integrations\CrmApiClientResolver;
 use App\Models\Contact;
 use App\Models\Tenant;
 use App\Models\TenantTag;
+use App\Models\TenantTagColor;
 use App\Support\ApplicationCache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -39,44 +40,17 @@ final class TagCatalogService
     }
 
     /**
-     * @return list<array{id: string, name: string, contacts: int|null}>
+     * @return list<array{id: string, name: string, contacts: int|null, color: string|null}>
      */
     public function list(Tenant $tenant): array
     {
         $this->assertSupportedTenant($tenant);
 
-        if (CrmApiClientResolver::isMyCrmSyncTenant($tenant)) {
-            return $this->listMyCrmSync($tenant);
-        }
+        $tags = CrmApiClientResolver::isMyCrmSyncTenant($tenant)
+            ? $this->listMyCrmSync($tenant)
+            : $this->listRemote($tenant);
 
-        [$payload] = CrmApiClientResolver::isZohoTenant($tenant)
-            ? $this->zoho->listLocationTags($tenant)
-            : $this->ghl->listLocationTags($tenant);
-
-        $tags = [];
-
-        foreach ($payload['tags'] ?? [] as $tag) {
-            if (! is_array($tag)) {
-                continue;
-            }
-
-            $name = trim((string) ($tag['name'] ?? ''));
-            $id = trim((string) ($tag['id'] ?? ''));
-
-            if ($name === '' || $id === '') {
-                continue;
-            }
-
-            $tags[] = [
-                'id' => $id,
-                'name' => $name,
-                'contacts' => null,
-            ];
-        }
-
-        usort($tags, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
-
-        return $tags;
+        return $this->attachColors($tenant, $tags);
     }
 
     public function create(Tenant $tenant, string $name): void
@@ -97,6 +71,36 @@ final class TagCatalogService
         }
 
         $this->ghl->createLocationTag($tenant, $name);
+    }
+
+    public function update(Tenant $tenant, string $id, string $name, ?string $color): void
+    {
+        $this->assertSupportedTenant($tenant);
+        $name = $this->normalizeName($name);
+        $color = $this->normalizeColor($color);
+        $id = trim($id);
+
+        if ($id === '') {
+            throw ValidationException::withMessages([
+                'id' => ['Choose a tag to edit.'],
+            ]);
+        }
+
+        $currentName = $this->currentName($tenant, $id);
+
+        if ($currentName === null) {
+            throw ValidationException::withMessages([
+                'id' => ['That tag was not found.'],
+            ]);
+        }
+
+        if ($currentName !== $name) {
+            $this->rename($tenant, $id, $name);
+        }
+
+        $colorKey = CrmApiClientResolver::isMyCrmSyncTenant($tenant) ? $name : $id;
+        $previousKey = CrmApiClientResolver::isMyCrmSyncTenant($tenant) ? $id : null;
+        $this->saveColor($tenant, $colorKey, $color, $previousKey);
     }
 
     public function rename(Tenant $tenant, string $id, string $name): void
@@ -145,17 +149,48 @@ final class TagCatalogService
 
         if (CrmApiClientResolver::isMyCrmSyncTenant($tenant)) {
             $this->deleteMyCrmSync($tenant, $id);
-
-            return;
-        }
-
-        if (CrmApiClientResolver::isZohoTenant($tenant)) {
+        } elseif (CrmApiClientResolver::isZohoTenant($tenant)) {
             $this->zoho->deleteLocationTag($tenant, $id);
-
-            return;
+        } else {
+            $this->ghl->deleteLocationTag($tenant, $id);
         }
 
-        $this->ghl->deleteLocationTag($tenant, $id);
+        $this->forgetColor($tenant, $id);
+    }
+
+    /**
+     * @return list<array{id: string, name: string, contacts: int|null}>
+     */
+    private function listRemote(Tenant $tenant): array
+    {
+        [$payload] = CrmApiClientResolver::isZohoTenant($tenant)
+            ? $this->zoho->listLocationTags($tenant)
+            : $this->ghl->listLocationTags($tenant);
+
+        $tags = [];
+
+        foreach ($payload['tags'] ?? [] as $tag) {
+            if (! is_array($tag)) {
+                continue;
+            }
+
+            $name = trim((string) ($tag['name'] ?? ''));
+            $id = trim((string) ($tag['id'] ?? ''));
+
+            if ($name === '' || $id === '') {
+                continue;
+            }
+
+            $tags[] = [
+                'id' => $id,
+                'name' => $name,
+                'contacts' => null,
+            ];
+        }
+
+        usort($tags, fn (array $a, array $b) => strcasecmp($a['name'], $b['name']));
+
+        return $tags;
     }
 
     /**
@@ -333,6 +368,96 @@ final class TagCatalogService
         }
 
         return false;
+    }
+
+    /**
+     * @param  list<array{id: string, name: string, contacts: int|null}>  $tags
+     * @return list<array{id: string, name: string, contacts: int|null, color: string|null}>
+     */
+    private function attachColors(Tenant $tenant, array $tags): array
+    {
+        if ($tags === []) {
+            return [];
+        }
+
+        $colors = TenantTagColor::query()
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('tag_key', array_column($tags, 'id'))
+            ->pluck('color', 'tag_key');
+
+        foreach ($tags as $index => $tag) {
+            $tags[$index]['color'] = $colors[$tag['id']] ?? null;
+        }
+
+        return $tags;
+    }
+
+    private function currentName(Tenant $tenant, string $id): ?string
+    {
+        foreach ($this->list($tenant) as $tag) {
+            if ($tag['id'] === $id) {
+                return $tag['name'];
+            }
+        }
+
+        return null;
+    }
+
+    private function saveColor(Tenant $tenant, string $key, ?string $color, ?string $previousKey = null): void
+    {
+        $key = trim($key);
+        $previousKey = $previousKey !== null ? trim($previousKey) : null;
+
+        if ($previousKey !== null && $previousKey !== '' && $previousKey !== $key) {
+            TenantTagColor::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('tag_key', $previousKey)
+                ->delete();
+        }
+
+        if ($color === null) {
+            TenantTagColor::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('tag_key', $key)
+                ->delete();
+        } else {
+            TenantTagColor::query()->updateOrCreate(
+                [
+                    'tenant_id' => $tenant->id,
+                    'tag_key' => $key,
+                ],
+                ['color' => $color],
+            );
+        }
+
+        ApplicationCache::forgetContactTags((int) $tenant->id);
+    }
+
+    private function forgetColor(Tenant $tenant, string $key): void
+    {
+        TenantTagColor::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('tag_key', trim($key))
+            ->delete();
+
+        ApplicationCache::forgetContactTags((int) $tenant->id);
+    }
+
+    private function normalizeColor(?string $color): ?string
+    {
+        $color = strtolower(trim((string) $color));
+
+        if ($color === '') {
+            return null;
+        }
+
+        if (! preg_match('/^#[0-9a-f]{6}$/', $color)) {
+            throw ValidationException::withMessages([
+                'color' => ['Choose a valid color.'],
+            ]);
+        }
+
+        return $color;
     }
 
     private function normalizeName(string $name): string

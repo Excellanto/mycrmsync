@@ -157,7 +157,7 @@ final class VoiceNoteStorageService
     {
         $extension = $audio->getClientOriginalExtension() ?: $this->extensionFromMime($audio->getMimeType());
         $mime = strtolower((string) $audio->getMimeType());
-        $isAudio = $mime !== '' && (str_starts_with($mime, 'audio/') || in_array($mime, ['video/mp4', 'application/ogg'], true));
+        $isAudio = $mime !== '' && (str_starts_with($mime, 'audio/') || in_array($mime, ['video/mp4', 'video/webm', 'application/ogg'], true));
         $prefix = $isAudio ? 'recording' : 'attachment';
 
         return $prefix.'_'.time().'_'.uniqid('', true).'.'.ltrim($extension, '.');
