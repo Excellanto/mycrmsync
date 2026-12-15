@@ -52,13 +52,6 @@ class IntegrationSeeder extends Seeder
                 'enabled' => true,
                 'is_system' => true,
             ],
-            [
-                'name' => 'MyCrmSync',
-                'type' => 'CRM',
-                'documentation' => '',
-                'enabled' => true,
-                'is_system' => true,
-            ],
         ];
 
         foreach ($defaults as $row) {
@@ -72,5 +65,18 @@ class IntegrationSeeder extends Seeder
                 ]
             );
         }
+
+        // Display name is SalesCaller. Slug stays mycrmsync so existing tenants keep matching.
+        // withoutEvents skips Integration's name-to-slug rewrite.
+        Integration::withoutEvents(function () {
+            $integration = Integration::query()->firstOrNew(['slug' => 'mycrmsync']);
+            $integration->name = 'SalesCaller';
+            $integration->slug = 'mycrmsync';
+            $integration->type = 'CRM';
+            $integration->documentation = '';
+            $integration->enabled = true;
+            $integration->is_system = true;
+            $integration->save();
+        });
     }
 }

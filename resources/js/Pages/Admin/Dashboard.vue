@@ -65,9 +65,9 @@
 				</DashboardSection>
 			</div>
 
-			<DashboardSection class="mt-4" title="MyCrmSync platform">
+			<DashboardSection class="mt-4" title="SalesCaller platform">
 				<div class="grid gap-4 md:grid-cols-3">
-					<StatCard label="MyCrmSync tenants" :value="analytics.mycrmsync_platform.tenant_count" icon="pi pi-database" tone="primary" />
+					<StatCard label="SalesCaller tenants" :value="analytics.mycrmsync_platform.tenant_count" icon="pi pi-database" tone="primary" />
 					<StatCard label="Total contacts" :value="formatNumber(analytics.mycrmsync_platform.total_contacts)" icon="pi pi-address-book" tone="info" />
 					<StatCard
 						label="Tenants with zero contacts"
@@ -321,7 +321,7 @@
 				</DashboardSection>
 			</div>
 
-			<DashboardSection v-if="analytics.contacts" class="mt-4" title="MyCrmSync contacts">
+			<DashboardSection v-if="analytics.contacts" class="mt-4" title="SalesCaller contacts">
 				<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
 					<StatCard label="Total contacts" :value="formatNumber(analytics.contacts.total)" icon="pi pi-address-book" tone="info" />
 					<StatCard label="New in period" :value="formatNumber(analytics.contacts.new_in_period)" icon="pi pi-user-plus" tone="success" />

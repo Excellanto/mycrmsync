@@ -30,7 +30,7 @@ final class ContactNoteSummaryController extends Controller
      * List contact note summaries by phone
      *
      * Returns concise summaries (from voice notes or parsed note bodies) with date and time.
-     * Works with MyCrmSync, GoHighLevel, and Zoho tenants.
+     * Works with SalesCaller, GoHighLevel, and Zoho tenants.
      *
      * @queryParam user_id int required Must match the authenticated user. Example: 1
      * @queryParam phone string required Contact phone number (any common format). Example: +919910023290

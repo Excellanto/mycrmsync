@@ -293,7 +293,7 @@ const submitIntegrationTab = () => {
 				});
 			}
 			if (slug === MYCRMSYNC_INTEGRATION_SLUG) {
-				crmUsersBanner.value = 'MyCrmSync uses local MysimConnect users for contact management. No external credentials required.';
+				crmUsersBanner.value = 'SalesCaller uses local MysimConnect users for contact management. No external credentials required.';
 			}
 		},
 		onFinish: () => {
@@ -717,7 +717,7 @@ const deleteUser = (u) => {
 									v-else-if="selectedIntegration && isMyCrmSyncIntegration"
 									class="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
 								>
-									MyCrmSync stores contacts locally in MysimConnect. No external API credentials are required.
+									SalesCaller stores contacts locally in MysimConnect. No external API credentials are required.
 								</div>
 
 								<div
@@ -745,7 +745,7 @@ const deleteUser = (u) => {
 							</form>
 						</div>
 
-						<!-- Right: integrated system users (external CRMs only; MyCrmSync uses local users) -->
+						<!-- Right: integrated system users (external CRMs only; SalesCaller uses local users) -->
 						<div
 							v-if="!persistedIsMyCrmSync"
 							class="min-w-0 border-t border-gray-200 pt-8 lg:border-l lg:border-t-0 lg:border-gray-200 lg:pl-8 lg:pt-0"

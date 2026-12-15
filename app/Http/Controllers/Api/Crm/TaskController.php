@@ -65,7 +65,7 @@ final class TaskController extends Controller
     /**
      * Create a task
      *
-     * This creates a task, not a reminder. GoHighLevel requires `contactId`. Zoho and MyCrmSync allow a task without a contact.
+     * This creates a task, not a reminder. GoHighLevel requires `contactId`. Zoho and SalesCaller allow a task without a contact.
      *
      * @bodyParam user_id int required Must match the authenticated user. Example: 1
      * @bodyParam title string required Task title. Example: Send the revised quote

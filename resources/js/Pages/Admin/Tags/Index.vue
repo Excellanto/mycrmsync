@@ -23,7 +23,7 @@
 		</div>
 
 		<div v-if="!tenant" class="rounded-xl border border-gray-200 bg-white p-6 text-sm text-gray-600 shadow-sm">
-			No MyCrmSync, Zoho, or GoHighLevel tenant is configured.
+			No SalesCaller, Zoho, or GoHighLevel tenant is configured.
 		</div>
 
 		<template v-else>

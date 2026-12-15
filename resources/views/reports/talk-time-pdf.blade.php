@@ -115,6 +115,6 @@
         </tbody>
     </table>
 
-    <div class="footer">MyCrmSync · Talk Time Report</div>
+    <div class="footer">SalesCaller · Talk Time Report</div>
 </body>
 </html>

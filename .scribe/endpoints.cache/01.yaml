@@ -1464,7 +1464,7 @@ endpoints:
       title: 'List contact note summaries by phone'
       description: |-
         Returns concise summaries (from voice notes or parsed note bodies) with date and time.
-        Works with MyCrmSync, GoHighLevel, and Zoho tenants.
+        Works with SalesCaller, GoHighLevel, and Zoho tenants.
       authenticated: true
       deprecated: false
     headers:

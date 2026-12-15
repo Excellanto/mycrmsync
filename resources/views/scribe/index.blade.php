@@ -9132,7 +9132,7 @@ fetch(url, {
         </div>
 
         <p>Returns concise summaries (from voice notes or parsed note bodies) with date and time.
-Works with MyCrmSync, GoHighLevel, and Zoho tenants.</p>
+Works with SalesCaller, GoHighLevel, and Zoho tenants.</p>
     </div>
     <div class="sl-flex">
         <div data-testid="two-column-left" class="sl-flex-1 sl-w-0">

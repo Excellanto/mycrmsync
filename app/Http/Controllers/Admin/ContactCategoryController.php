@@ -96,7 +96,7 @@ class ContactCategoryController extends Controller
 
         if ($tenant === null) {
             throw ValidationException::withMessages([
-                'tenant_id' => ['No MyCrmSync company is configured.'],
+                'tenant_id' => ['No SalesCaller company is configured.'],
             ]);
         }
 

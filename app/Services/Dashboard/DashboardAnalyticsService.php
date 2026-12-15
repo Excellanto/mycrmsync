@@ -788,7 +788,7 @@ final class DashboardAnalyticsService
         return match ($slug) {
             CrmApiClientResolver::SLUG_GOHIGHLEVEL => 'GoHighLevel',
             CrmApiClientResolver::SLUG_ZOHO => 'Zoho',
-            CrmApiClientResolver::SLUG_MYCRMSYNC => 'MyCrmSync',
+            CrmApiClientResolver::SLUG_MYCRMSYNC => 'SalesCaller',
             'none' => 'Not configured',
             default => ucfirst($slug),
         };

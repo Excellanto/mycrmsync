@@ -198,7 +198,7 @@ class TaskController extends Controller
         return match (CrmApiClientResolver::slugForTenant($tenant)) {
             CrmApiClientResolver::SLUG_GOHIGHLEVEL => 'GoHighLevel',
             CrmApiClientResolver::SLUG_ZOHO => 'Zoho',
-            CrmApiClientResolver::SLUG_MYCRMSYNC => 'MyCrmSync',
+            CrmApiClientResolver::SLUG_MYCRMSYNC => 'SalesCaller',
             default => 'CRM',
         };
     }

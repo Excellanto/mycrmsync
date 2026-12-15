@@ -24,7 +24,7 @@ final class TagCatalogService
     {
         if (! CrmApiClientResolver::isSupportedTenant($tenant)) {
             throw ValidationException::withMessages([
-                'tenant_id' => ['Tag management is available for MyCrmSync, Zoho, and GoHighLevel.'],
+                'tenant_id' => ['Tag management is available for SalesCaller, Zoho, and GoHighLevel.'],
             ]);
         }
     }
@@ -34,7 +34,7 @@ final class TagCatalogService
         return match (CrmApiClientResolver::slugForTenant($tenant)) {
             CrmApiClientResolver::SLUG_GOHIGHLEVEL => 'GoHighLevel',
             CrmApiClientResolver::SLUG_ZOHO => 'Zoho',
-            CrmApiClientResolver::SLUG_MYCRMSYNC => 'MyCrmSync',
+            CrmApiClientResolver::SLUG_MYCRMSYNC => 'SalesCaller',
             default => 'CRM',
         };
     }

@@ -44,14 +44,14 @@ final class GhlCompatController extends Controller
     /**
      * List contacts
      *
-     * MyCrmSync contacts with view only turned on are listed only for the user they are assigned to. `meta.total` excludes the rest.
+     * SalesCaller contacts with view only turned on are listed only for the user they are assigned to. `meta.total` excludes the rest.
      *
      * @queryParam user_id int required Must match the authenticated user (same as OTP verify response). Example: 1
      * @queryParam limit int Optional. Page size 1–100.
-     * @queryParam assigned_to int Optional. **MyCrmSync:** local user id. Returns only contacts assigned to that user. `assignedTo` is accepted as an alias. Example: 42
-     * @queryParam assigned_to_name string Optional. Full assignee name, letter case ignored. MyCrmSync matches a local user. Zoho matches the CRM owner. GoHighLevel matches a location user. `assignedToName` is an alias. Example: Jane Doe
-     * @queryParam sort_by string Optional. **MyCrmSync:** `name`, `date_added` (default), or `activity` (latest contact note). Example: activity
-     * @queryParam sort_dir string Optional. **MyCrmSync:** `asc` or `desc` (defaults: `asc` for name, `desc` otherwise). Example: desc
+     * @queryParam assigned_to int Optional. **SalesCaller:** local user id. Returns only contacts assigned to that user. `assignedTo` is accepted as an alias. Example: 42
+     * @queryParam assigned_to_name string Optional. Full assignee name, letter case ignored. SalesCaller matches a local user. Zoho matches the CRM owner. GoHighLevel matches a location user. `assignedToName` is an alias. Example: Jane Doe
+     * @queryParam sort_by string Optional. **SalesCaller:** `name`, `date_added` (default), or `activity` (latest contact note). Example: activity
+     * @queryParam sort_dir string Optional. **SalesCaller:** `asc` or `desc` (defaults: `asc` for name, `desc` otherwise). Example: desc
      * @queryParam fields string Optional. **Zoho only:** comma-separated Zoho Contacts API field names (max 50). Defaults to fields required for MysimConnect’s normalized contact shape. Example: First_Name,Last_Name,Email
      *
      * @response 200 {"contacts":[{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","calls":{"total_dialed":4,"total_talk_time":620,"total_received":3,"total_notes":2,"last_call_made":"21st Dec 26 10:15 AM"}}],"meta":{"total":1}}
@@ -95,15 +95,15 @@ final class GhlCompatController extends Controller
     /**
      * Search contacts
      *
-     * MyCrmSync contacts with view only turned on are returned only for the user they are assigned to. `meta.total` excludes the rest.
+     * SalesCaller contacts with view only turned on are returned only for the user they are assigned to. `meta.total` excludes the rest.
      *
      * @bodyParam user_id int required Must match the authenticated user (same as OTP verify response). Example: 1
      * @bodyParam query string Optional. Example: jane@example.com
      * @bodyParam pageLimit int Optional. Example: 20
-     * @bodyParam assigned_to int Optional. **MyCrmSync:** local user id. Returns only contacts assigned to that user. `assignedTo` is accepted as an alias. Example: 42
-     * @bodyParam assigned_to_name string Optional. Full assignee name, letter case ignored. MyCrmSync matches a local user. Zoho matches the CRM owner. GoHighLevel matches a location user. `assignedToName` is an alias. Example: Jane Doe
-     * @bodyParam sort_by string Optional. **MyCrmSync:** `name`, `date_added` (default), or `activity` (latest contact note). Example: name
-     * @bodyParam sort_dir string Optional. **MyCrmSync:** `asc` or `desc`. Example: asc
+     * @bodyParam assigned_to int Optional. **SalesCaller:** local user id. Returns only contacts assigned to that user. `assignedTo` is accepted as an alias. Example: 42
+     * @bodyParam assigned_to_name string Optional. Full assignee name, letter case ignored. SalesCaller matches a local user. Zoho matches the CRM owner. GoHighLevel matches a location user. `assignedToName` is an alias. Example: Jane Doe
+     * @bodyParam sort_by string Optional. **SalesCaller:** `name`, `date_added` (default), or `activity` (latest contact note). Example: name
+     * @bodyParam sort_dir string Optional. **SalesCaller:** `asc` or `desc`. Example: asc
      * @bodyParam fields string Optional. **Zoho only:** comma-separated Contacts field API names forwarded to `/Contacts/search`. Example: First_Name,Last_Name,Email
      *
      * @response 200 {"contacts":[{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","calls":{"total_dialed":4,"total_talk_time":620,"total_received":3,"total_notes":2,"last_call_made":"21st Dec 26 10:15 AM"}}],"total":1}
@@ -148,7 +148,7 @@ final class GhlCompatController extends Controller
     /**
      * Best-match contact by name
      *
-     * Ranks MyCrmSync contacts by how closely the display name matches a two- or three-word query.
+     * Ranks SalesCaller contacts by how closely the display name matches a two- or three-word query.
      * Word order does not matter. Contacts with view only turned on are ranked only for the user they are assigned to.
      * Zoho and GoHighLevel return 422 because their contacts are not stored in full here.
      *
@@ -159,7 +159,7 @@ final class GhlCompatController extends Controller
      * `score` is a match percentage from 0 to 100. 100 means the name matches the query exactly.
      *
      * @response 200 {"success":true,"contact":{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Marie Doe"},"score":100,"confident":true,"alternatives":[]}
-     * @response 422 {"success":false,"message":"Best-match contact search is available for MyCrmSync only. Zoho keeps contacts in Zoho CRM, so this app cannot rank the full contact list."}
+     * @response 422 {"success":false,"message":"Best-match contact search is available for SalesCaller only. Zoho keeps contacts in Zoho CRM, so this app cannot rank the full contact list."}
      */
     public function matchContacts(Request $request): JsonResponse
     {
@@ -172,9 +172,9 @@ final class GhlCompatController extends Controller
 
         if (! CrmApiClientResolver::isMyCrmSyncTenant($tenant)) {
             $message = match (true) {
-                $this->isZohoTenant($tenant) => 'Best-match contact search is available for MyCrmSync only. Zoho keeps contacts in Zoho CRM, so this app cannot rank the full contact list.',
-                CrmApiClientResolver::isGoHighLevelTenant($tenant) => 'Best-match contact search is available for MyCrmSync only. GoHighLevel keeps contacts in GoHighLevel, so this app cannot rank the full contact list.',
-                default => 'Best-match contact search is available for MyCrmSync only.',
+                $this->isZohoTenant($tenant) => 'Best-match contact search is available for SalesCaller only. Zoho keeps contacts in Zoho CRM, so this app cannot rank the full contact list.',
+                CrmApiClientResolver::isGoHighLevelTenant($tenant) => 'Best-match contact search is available for SalesCaller only. GoHighLevel keeps contacts in GoHighLevel, so this app cannot rank the full contact list.',
+                default => 'Best-match contact search is available for SalesCaller only.',
             };
 
             return response()->json([
@@ -250,7 +250,7 @@ final class GhlCompatController extends Controller
     /**
      * Contact categories for the authenticated company.
      *
-     * MyCrmSync returns the company's categories. Other CRMs return an empty list.
+     * SalesCaller returns the company's categories. Other CRMs return an empty list.
      *
      * @queryParam user_id int required Must match the authenticated user. Example: 1
      *
@@ -337,7 +337,7 @@ final class GhlCompatController extends Controller
      * @bodyParam tags string[] optional Tag labels. Example: ["lead","vip"]
      * @bodyParam source string optional Lead source. Example: mobile app
      * @bodyParam assignedTo string optional Assigned user id in the integrated CRM. Also accepts `assigned_to`. Example: 5
-     * @bodyParam viewOnly boolean optional **MyCrmSync.** When true, the contact is listed only for the assigned user. Requires `assignedTo`. Also accepts `view_only`. Example: true
+     * @bodyParam viewOnly boolean optional **SalesCaller.** When true, the contact is listed only for the assigned user. Requires `assignedTo`. Also accepts `view_only`. Example: true
      *
      * @response 201 {"success":true,"status":true,"contact":{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","email":"jane@example.com","city":"Mumbai","postalCode":"400001","viewOnly":false}}
      */
@@ -391,7 +391,7 @@ final class GhlCompatController extends Controller
      * @bodyParam tags string[] optional Tag labels. Example: ["lead","vip"]
      * @bodyParam source string optional Lead source. Example: mobile app
      * @bodyParam assignedTo string optional Assigned user id in the integrated CRM. Also accepts `assigned_to`. Example: 5
-     * @bodyParam viewOnly boolean optional **MyCrmSync.** When true, the contact is listed only for the assigned user. Requires `assignedTo`. Also accepts `view_only`. Omitted values are left unchanged. Example: true
+     * @bodyParam viewOnly boolean optional **SalesCaller.** When true, the contact is listed only for the assigned user. Requires `assignedTo`. Also accepts `view_only`. Omitted values are left unchanged. Example: true
      *
      * @response 200 {"success":true,"status":true,"contact":{"id":"550e8400-e29b-41d4-a716-446655440000","name":"Jane Doe","phone":"+919910023290","email":"jane@example.com","city":"Mumbai","postalCode":"400001","viewOnly":true}}
      */
@@ -1006,7 +1006,7 @@ final class GhlCompatController extends Controller
     }
 
     /**
-     * MyCrmSync list and search accept a local user id and return only that user's contacts.
+     * SalesCaller list and search accept a local user id and return only that user's contacts.
      */
     private function assertMyCrmSyncAssignee(Request $request, Tenant $tenant): void
     {

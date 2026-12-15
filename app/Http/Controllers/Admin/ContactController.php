@@ -408,7 +408,7 @@ class ContactController extends Controller
 
                 if ($first === null) {
                     throw ValidationException::withMessages([
-                        'tenant_id' => ['No MyCrmSync tenants are configured.'],
+                        'tenant_id' => ['No SalesCaller tenants are configured.'],
                     ]);
                 }
 

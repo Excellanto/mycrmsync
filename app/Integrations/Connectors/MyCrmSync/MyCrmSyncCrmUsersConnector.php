@@ -23,7 +23,7 @@ final class MyCrmSyncCrmUsersConnector implements CrmIntegrationUsersConnector
         if ($tenant === null) {
             return new MappedCrmUsersFetchResult(
                 [],
-                'Tenant context is required for MyCrmSync user listing.',
+                'Tenant context is required for SalesCaller user listing.',
                 422,
             );
         }

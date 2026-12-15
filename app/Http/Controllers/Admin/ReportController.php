@@ -149,7 +149,7 @@ class ReportController extends Controller
 
                 if ($first === null) {
                     throw ValidationException::withMessages([
-                        'tenant_id' => ['No MyCrmSync tenants are configured.'],
+                        'tenant_id' => ['No SalesCaller tenants are configured.'],
                     ]);
                 }
 
@@ -167,7 +167,7 @@ class ReportController extends Controller
 
         $tenant = Tenant::query()->findOrFail($user->tenant_id);
         if (! CrmApiClientResolver::isMyCrmSyncTenant($tenant)) {
-            abort(403, 'Reports are available for MyCrmSync companies only.');
+            abort(403, 'Reports are available for SalesCaller companies only.');
         }
 
         return (int) $user->tenant_id;
@@ -216,7 +216,7 @@ class ReportController extends Controller
     {
         $tenant = Tenant::query()->findOrFail($tenantId);
         if (! CrmApiClientResolver::isMyCrmSyncTenant($tenant)) {
-            abort(403, 'Reports are available for MyCrmSync companies only.');
+            abort(403, 'Reports are available for SalesCaller companies only.');
         }
     }
 

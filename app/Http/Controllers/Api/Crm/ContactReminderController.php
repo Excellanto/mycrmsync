@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * @group CRM
  *
- * Contact reminders stored in MysimConnect. They work for MyCrmSync, GoHighLevel, and Zoho contacts.
+ * Contact reminders stored in MysimConnect. They work for SalesCaller, GoHighLevel, and Zoho contacts.
  * A reminder can be attached to a note (`noteId`) or stand on the contact alone.
  *
  * Requires `Authorization: Bearer <token>` from email OTP verify. `user_id` must match the authenticated user.
@@ -89,7 +89,7 @@ final class ContactReminderController extends Controller
      * @bodyParam reminder_at string required When to remind. Example: 2026-10-03T10:00:00+05:30
      * @bodyParam noteId string Optional CRM note id to attach this reminder to. Example: f47ac10b-58cc-4372-a567-0e02b2c3d479
      * @bodyParam body string Optional Note text stored as the reminder excerpt. Example: Call back about the quote
-     * @bodyParam contact_name string Optional Display name. Local MyCrmSync contacts are named automatically when this is omitted. Example: Jane Doe
+     * @bodyParam contact_name string Optional Display name. Local SalesCaller contacts are named automatically when this is omitted. Example: Jane Doe
      *
      * @response 200 {"success":true,"message":"Reminder saved.","data":{"reminder":{"id":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","contact_id":"550e8400-e29b-41d4-a716-446655440000","contact_note_id":null,"contact_name":"Jane Doe","note_excerpt":"Call back about the quote","remind_at":"2026-10-03T04:30:00+00:00","status":"pending","user_id":1,"user_name":"Alex","local_contact":true}}}
      */

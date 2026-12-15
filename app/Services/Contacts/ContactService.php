@@ -484,7 +484,7 @@ final class ContactService
 
         if ($slug !== 'mycrmsync') {
             throw ValidationException::withMessages([
-                'tenant' => ['Contact management is only available for MyCrmSync tenants.'],
+                'tenant' => ['Contact management is only available for SalesCaller tenants.'],
             ]);
         }
     }

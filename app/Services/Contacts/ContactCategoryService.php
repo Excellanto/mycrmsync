@@ -15,7 +15,7 @@ final class ContactCategoryService
 
         if ($slug !== MyCrmSyncCrmUsersConnector::integrationSlug()) {
             throw ValidationException::withMessages([
-                'tenant_id' => ['Contact categories are available for MyCrmSync companies.'],
+                'tenant_id' => ['Contact categories are available for SalesCaller companies.'],
             ]);
         }
     }

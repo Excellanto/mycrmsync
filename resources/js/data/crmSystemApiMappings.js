@@ -116,7 +116,7 @@ export const CRM_SYSTEM_API_MAPPINGS_BY_SLUG = {
 			systemPath: '/api/crm/contacts/match',
 			routeName: 'api.crm.contacts.match',
 			headersNote:
-				'Application API only. MyCrmSync ranks local contact names. GoHighLevel tenants receive 422 because contacts stay in GoHighLevel.',
+				'Application API only. SalesCaller ranks local contact names. GoHighLevel tenants receive 422 because contacts stay in GoHighLevel.',
 			request: {
 				query: null,
 				path: null,
@@ -126,7 +126,7 @@ export const CRM_SYSTEM_API_MAPPINGS_BY_SLUG = {
 			responseBody: {
 				success: false,
 				message:
-					'Best-match contact search is available for MyCrmSync only. GoHighLevel keeps contacts in GoHighLevel, so this app cannot rank the full contact list.',
+					'Best-match contact search is available for SalesCaller only. GoHighLevel keeps contacts in GoHighLevel, so this app cannot rank the full contact list.',
 			},
 		},
 		{

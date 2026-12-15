@@ -123,7 +123,7 @@ class TagController extends Controller
 
         if ($tenant === null) {
             throw ValidationException::withMessages([
-                'tenant_id' => ['No MyCrmSync, Zoho, or GoHighLevel tenant is configured.'],
+                'tenant_id' => ['No SalesCaller, Zoho, or GoHighLevel tenant is configured.'],
             ]);
         }
 
