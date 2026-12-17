@@ -49,4 +49,24 @@ class User extends Authenticatable
 
         return $this->roles()->where('slug', 'super_admin')->exists();
     }
+
+    /**
+     * Tenant User without a broader admin role. The users table lists only this account.
+     */
+    public function listsOnlyOwnUser(): bool
+    {
+        if ($this->isMaster()) {
+            return false;
+        }
+
+        $roles = $this->roles()->get(['roles.name', 'roles.slug']);
+        $isTenantUser = $roles->contains(
+            fn ($role) => $role->slug === 'tenant_user' || $role->name === 'Tenant User'
+        );
+        $isTenantAdmin = $roles->contains(
+            fn ($role) => $role->slug === 'tenant_admin' || $role->name === 'Tenant Admin'
+        );
+
+        return $isTenantUser && ! $isTenantAdmin;
+    }
 }

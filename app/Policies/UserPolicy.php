@@ -8,11 +8,15 @@ class UserPolicy
 {
 	public function viewAny(User $user): bool
 	{
-		return $user->can('users.view');
+		return $user->can('users.view') || $user->listsOnlyOwnUser();
 	}
 
 	public function view(User $user, User $model): bool
 	{
+		if ($user->listsOnlyOwnUser()) {
+			return (int) $user->id === (int) $model->id;
+		}
+
 		if (!$user->can('users.view')) {
 			return false;
 		}
@@ -22,7 +26,7 @@ class UserPolicy
 			return true;
 		}
 		
-		// Tenant users can only view users in their tenant
+		// Tenant accounts can view users in their tenant
 		return $model->tenant_id === $user->tenant_id;
 	}
 
@@ -33,6 +37,10 @@ class UserPolicy
 
 	public function update(User $user, User $model): bool
 	{
+		if ($user->listsOnlyOwnUser()) {
+			return $user->can('users.update') && (int) $user->id === (int) $model->id;
+		}
+
 		if (!$user->can('users.update')) {
 			return false;
 		}
@@ -42,12 +50,16 @@ class UserPolicy
 			return true;
 		}
 		
-		// Tenant users can only update users in their tenant
+		// Tenant accounts can update users in their tenant
 		return $model->tenant_id === $user->tenant_id;
 	}
 
 	public function delete(User $user, User $model): bool
 	{
+		if ($user->listsOnlyOwnUser()) {
+			return $user->can('users.delete') && (int) $user->id === (int) $model->id;
+		}
+
 		if (!$user->can('users.delete')) {
 			return false;
 		}
@@ -57,12 +69,16 @@ class UserPolicy
 			return true;
 		}
 		
-		// Tenant users can only delete users in their tenant
+		// Tenant accounts can delete users in their tenant
 		return $model->tenant_id === $user->tenant_id;
 	}
 
 	public function impersonate(User $user, User $model): bool
 	{
+		if ($user->listsOnlyOwnUser()) {
+			return false;
+		}
+
 		if ($user->id === $model->id || $model->isMaster()) {
 			return false;
 		}

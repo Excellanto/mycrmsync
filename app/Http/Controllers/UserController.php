@@ -32,9 +32,12 @@ class UserController extends Controller
         $actor = auth()->user();
         $showIntegratedUser = $this->showsIntegratedUserMapping($actor->tenant_id);
 
+        $mayAssignRoles = ! $actor->listsOnlyOwnUser();
+
         return Inertia::render('Admin/Users/Create', [
-            'roles' => $this->assignableRolesForForm($actor),
-            'role_assignment_rules' => RoleAssignmentRules::descriptionsFor($actor),
+            'can_assign_roles' => $mayAssignRoles,
+            'roles' => $mayAssignRoles ? $this->assignableRolesForForm($actor) : [],
+            'role_assignment_rules' => $mayAssignRoles ? RoleAssignmentRules::descriptionsFor($actor) : [],
             'permissions' => Permission::query()->orderBy('name')->get(['id', 'name']),
             'integrated_system_users' => $showIntegratedUser
                 ? $this->integrationUnmappedUsersForFrontend($actor->tenant_id, null)
@@ -50,7 +53,10 @@ class UserController extends Controller
         $user->load(['roles', 'permissions']);
         $showIntegratedUser = $this->showsIntegratedUserMapping($user->tenant_id);
 
+        $mayAssignRoles = ! $actor->listsOnlyOwnUser();
+
         return Inertia::render('Admin/Users/Edit', [
+            'can_assign_roles' => $mayAssignRoles,
             'user' => [
                 'id' => $user->id,
                 'tenant_id' => $user->tenant_id,
@@ -60,8 +66,8 @@ class UserController extends Controller
                 'permissions' => $user->permissions->pluck('name'),
                 'intsysuser' => $showIntegratedUser ? $user->intsysuser : null,
             ],
-            'roles' => $this->assignableRolesForForm($actor),
-            'role_assignment_rules' => RoleAssignmentRules::descriptionsFor($actor),
+            'roles' => $mayAssignRoles ? $this->assignableRolesForForm($actor) : [],
+            'role_assignment_rules' => $mayAssignRoles ? RoleAssignmentRules::descriptionsFor($actor) : [],
             'permissions' => Permission::query()->orderBy('name')->get(['id', 'name']),
             'integrated_system_users' => $showIntegratedUser
                 ? $this->integrationUnmappedUsersForFrontend($user->tenant_id, $user->id)
@@ -81,6 +87,9 @@ class UserController extends Controller
             ->select(['id', 'name', 'email', 'tenant_id', 'intsysuser'])
             ->when(! $isMaster, function ($q) use ($user) {
                 $q->where('tenant_id', $user->tenant_id);
+            })
+            ->when($user->listsOnlyOwnUser(), function ($q) use ($user) {
+                $q->whereKey($user->id);
             })
             ->when($isMaster && $request->query('tenant_id'), function ($q) use ($request) {
                 $q->where('tenant_id', $request->query('tenant_id'));
@@ -135,6 +144,8 @@ class UserController extends Controller
             ? ($creatingWithTenantContext ? (int) $request->input('tenant_id') : null)
             : $currentUser->tenant_id;
 
+        $mayAssignRoles = ! $currentUser->listsOnlyOwnUser();
+
         $rules = [
             'name' => ['required', 'string', 'min:3', 'max:255'],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
@@ -152,8 +163,10 @@ class UserController extends Controller
                 'max:255',
                 Rule::unique('users', 'email')->where('tenant_id', $resolvedTenantIdForRules),
             ];
-            $rules['roles'] = ['required', 'array', 'size:1'];
-            $rules['roles.*'] = ['required', 'string', Rule::in(['tenant_admin', 'tenant_user'])];
+            if ($mayAssignRoles) {
+                $rules['roles'] = ['required', 'array', 'size:1'];
+                $rules['roles.*'] = ['required', 'string', Rule::in(['tenant_admin', 'tenant_user'])];
+            }
         } else {
             $emailRule = ['required', 'string', 'email', 'max:255'];
             if ($resolvedTenantIdForRules) {
@@ -164,7 +177,9 @@ class UserController extends Controller
                 $emailRule[] = Rule::unique('users', 'email')->where('tenant_id', $currentUser->tenant_id);
             }
             $rules['email'] = $emailRule;
-            $rules['roles'] = ['array'];
+            if ($mayAssignRoles) {
+                $rules['roles'] = ['array'];
+            }
         }
 
         $isMyCrmSyncTenant = ! $this->showsIntegratedUserMapping($resolvedTenantIdForRules);
@@ -207,14 +222,14 @@ class UserController extends Controller
             'intsysuser' => $isMyCrmSyncTenant ? null : ($data['intsysuser'] ?? null),
         ]);
 
-        if ($creatingWithTenantContext) {
+        if ($mayAssignRoles && $creatingWithTenantContext) {
             $roleModels = $this->validatedAssignableRoles($currentUser, $data['roles']);
             $user->syncRoles($roleModels->all());
-        } elseif (! empty($data['roles'])) {
+        } elseif ($mayAssignRoles && ! empty($data['roles'])) {
             $roleModels = $this->validatedAssignableRoles($currentUser, $data['roles']);
             $user->syncRoles($roleModels->all());
         }
-        if (! empty($data['permissions'])) {
+        if ($mayAssignRoles && ! empty($data['permissions'])) {
             $user->syncPermissions($data['permissions']);
         }
 
@@ -262,12 +277,14 @@ class UserController extends Controller
         }
         $user->save();
 
-        if (isset($data['roles'])) {
-            $roleModels = $this->validatedAssignableRoles(auth()->user(), $data['roles']);
-            $user->syncRoles($roleModels->all());
-        }
-        if (isset($data['permissions'])) {
-            $user->syncPermissions($data['permissions']);
+        if (! auth()->user()->listsOnlyOwnUser()) {
+            if (isset($data['roles'])) {
+                $roleModels = $this->validatedAssignableRoles(auth()->user(), $data['roles']);
+                $user->syncRoles($roleModels->all());
+            }
+            if (isset($data['permissions'])) {
+                $user->syncPermissions($data['permissions']);
+            }
         }
 
         $this->invalidateUserAuthCache($user);
@@ -286,6 +303,9 @@ class UserController extends Controller
     public function assignRoles(Request $request, User $user)
     {
         $this->authorize('update', $user);
+        if ($request->user()->listsOnlyOwnUser()) {
+            abort(403);
+        }
         $data = $request->validate([
             'roles' => ['array'],
         ]);
@@ -300,6 +320,9 @@ class UserController extends Controller
     public function givePermissions(Request $request, User $user)
     {
         $this->authorize('update', $user);
+        if ($request->user()->listsOnlyOwnUser()) {
+            abort(403);
+        }
         $data = $request->validate([
             'permissions' => ['array'],
         ]);
@@ -318,6 +341,9 @@ class UserController extends Controller
         $this->authorize('viewAny', User::class);
 
         $actor = $request->user();
+        if ($actor->listsOnlyOwnUser()) {
+            abort(403);
+        }
         $requestedTenantId = $request->query('tenant_id');
 
         $tenantId = $actor->isMaster()

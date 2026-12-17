@@ -2,7 +2,7 @@
 	<div>
 		<div class="mb-4 flex items-center justify-between">
 			<h1 class="text-xl font-semibold">Users</h1>
-			<Link href="/admin/users/create">
+			<Link v-if="canCreateUser" href="/admin/users/create">
 				<PButton label="Add New User" icon="pi pi-plus" />
 			</Link>
 		</div>
@@ -33,9 +33,14 @@
 
 			<PColumn header="Name" field="name">
 				<template #body="slotProps">
-					<Link :href="`/admin/users/${slotProps.data.id}/edit#profile`" class="text-primary-700 hover:underline">
+					<Link
+						v-if="canUpdateUser"
+						:href="`/admin/users/${slotProps.data.id}/edit#profile`"
+						class="text-primary-700 hover:underline"
+					>
 						{{ slotProps.data.name }}
 					</Link>
+					<span v-else>{{ slotProps.data.name }}</span>
 				</template>
 			</PColumn>
 
@@ -71,7 +76,7 @@
 				</template>
 			</PColumn>
 
-			<PColumn header="Actions" style="width: 200px">
+			<PColumn v-if="showActions" header="Actions" style="width: 200px">
 				<template #body="slotProps">
 					<div class="flex items-center gap-1">
 						<PButton
@@ -82,10 +87,10 @@
 							title="Log in as this user"
 							@click="loginAs(slotProps.data)"
 						/>
-						<Link :href="`/admin/users/${slotProps.data.id}/edit#profile`" title="Edit User Profile">
+						<Link v-if="canUpdateUser" :href="`/admin/users/${slotProps.data.id}/edit#profile`" title="Edit User Profile">
 							<PButton icon="pi pi-user-edit" rounded text />
 						</Link>
-						<Link :href="`/admin/users/${slotProps.data.id}/edit#permissions`" title="Edit Permissions">
+						<Link v-if="canUpdateUser" :href="`/admin/users/${slotProps.data.id}/edit#permissions`" title="Edit Permissions">
 							<PButton icon="pi pi-key" rounded text />
 						</Link>
 						<PButton
@@ -129,7 +134,10 @@ const props = defineProps({
 const page = usePage();
 const confirm = useConfirm();
 const isMaster = computed(() => page.props.auth?.user?.is_master || false);
-const canDelete = computed(() => (page.props.auth?.permissions || []).includes('users.delete'));
+const permissionNames = computed(() => page.props.auth?.permissions || []);
+const canCreateUser = computed(() => isMaster.value || permissionNames.value.includes('users.create'));
+const canUpdateUser = computed(() => isMaster.value || permissionNames.value.includes('users.update'));
+const canDelete = computed(() => permissionNames.value.includes('users.delete'));
 const canImpersonateUsers = computed(() => {
 	if (page.props.impersonation?.active) {
 		return false;
@@ -141,6 +149,9 @@ const canImpersonateUsers = computed(() => {
 
 	return (page.props.auth?.permissions || []).includes('users.impersonate');
 });
+const showActions = computed(
+	() => canUpdateUser.value || canDelete.value || canImpersonateUsers.value
+);
 
 const query = reactive({
 	search: new URLSearchParams(location.search).get('search') || '',

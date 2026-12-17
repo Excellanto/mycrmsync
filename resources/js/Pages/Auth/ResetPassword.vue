@@ -32,7 +32,7 @@ const submit = () => {
 </script>
 
 <template>
-    <GuestLayout>
+    <GuestLayout gradient-background logo-class="h-32 w-auto">
         <Head title="Reset Password" />
 
         <form @submit.prevent="submit">

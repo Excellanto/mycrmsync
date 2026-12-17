@@ -22,7 +22,7 @@ const submit = () => {
 </script>
 
 <template>
-    <GuestLayout gradient-background>
+    <GuestLayout gradient-background logo-class="h-32 w-auto">
         <Head title="Forgot Password" />
 
         <div class="mb-4 text-sm text-gray-600">

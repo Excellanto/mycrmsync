@@ -23,7 +23,7 @@
 				</div>
 
 				<div
-					v-if="role_assignment_rules.length"
+					v-if="can_assign_roles && role_assignment_rules.length"
 					class="rounded-lg border border-blue-100 bg-blue-50/80 px-4 py-3 text-sm text-blue-950"
 				>
 					<p class="mb-2 font-medium">Role assignment</p>
@@ -58,7 +58,7 @@
 					<p v-if="form.errors.intsysuser" class="mt-1 text-xs text-red-600">{{ form.errors.intsysuser }}</p>
 				</div>
 
-				<div id="roles">
+				<div v-if="can_assign_roles" id="roles">
 					<h3 class="mb-1 text-sm font-medium text-gray-700">Role</h3>
 					<PDropdown
 						v-model="form.role"
@@ -97,6 +97,10 @@ const props = defineProps({
 		default: () => []
 	},
 	show_integrated_user: {
+		type: Boolean,
+		default: true
+	},
+	can_assign_roles: {
 		type: Boolean,
 		default: true
 	}
@@ -176,8 +180,12 @@ function submit() {
 		password: form.password,
 		password_confirmation: form.password_confirmation,
 		intsysuser: props.show_integrated_user && form.intsysuser ? form.intsysuser : null,
-		roles: form.role ? [form.role] : [],
-		permissions: []
+		...(props.can_assign_roles
+			? {
+					roles: form.role ? [form.role] : [],
+					permissions: []
+				}
+			: {})
 	};
 	form.transform(() => payload).put(`/admin/users/${props.user.id}`, {
 		onSuccess: () => {

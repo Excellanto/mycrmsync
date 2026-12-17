@@ -953,8 +953,15 @@ const navUserMgmtParentAllowed = computed(() => {
 	if (permissionNames.value.includes('user-management.show-in-sidebar')) return true;
 	return false;
 });
+const seesOnlyOwnUser = computed(() => {
+	const current = user.value;
+	if (!current || current.is_master) return false;
+	const slugs = Array.isArray(current.role_slugs) ? current.role_slugs : [];
+	return slugs.includes('tenant_user') && !slugs.includes('tenant_admin');
+});
 const showUsersNav = computed(() => {
 	if (showAllMenus.value) return true;
+	if (seesOnlyOwnUser.value) return true;
 	if (!navUserMgmtParentAllowed.value) return false;
 	// Require explicit nav permission when nav.* permissions are used; legacy fallback to users.view when none exist
 	return canShowNav('nav.user-management.users.show', 'users.view');
