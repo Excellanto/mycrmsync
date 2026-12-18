@@ -170,6 +170,9 @@ Route::prefix('admin')
         Route::post('/contacts', [\App\Http\Controllers\Admin\ContactController::class, 'store'])
             ->middleware('permission:contacts.create')
             ->name('contacts.store');
+        Route::get('/contacts/import/sample', [\App\Http\Controllers\Admin\ContactController::class, 'downloadImportSample'])
+            ->middleware('permission:contacts.view')
+            ->name('contacts.import.sample');
         Route::post('/contacts/import/preview', [\App\Http\Controllers\Admin\ContactController::class, 'previewImport'])
             ->middleware('permission:contacts.create')
             ->name('contacts.import.preview');
@@ -233,6 +236,9 @@ Route::prefix('admin')
         Route::get('/tasks/contacts', [\App\Http\Controllers\Admin\TaskController::class, 'searchContacts'])
             ->middleware('permission:tasks.view')
             ->name('tasks.contacts');
+        Route::post('/tasks/voice-note-transcript', [\App\Http\Controllers\Admin\TaskController::class, 'transcript'])
+            ->middleware('permission:tasks.view')
+            ->name('tasks.voice-note.transcript');
         Route::post('/tasks', [\App\Http\Controllers\Admin\TaskController::class, 'store'])
             ->middleware('permission:tasks.create')
             ->name('tasks.store');

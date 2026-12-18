@@ -69,4 +69,18 @@ class User extends Authenticatable
 
         return $isTenantUser && ! $isTenantAdmin;
     }
+
+    /**
+     * Contact CSV/Excel import is limited to Super Admin and Tenant Admin.
+     */
+    public function canImportContacts(): bool
+    {
+        if ($this->isMaster()) {
+            return true;
+        }
+
+        return $this->roles()->where(function ($query) {
+            $query->where('slug', 'tenant_admin')->orWhere('name', 'Tenant Admin');
+        })->exists();
+    }
 }

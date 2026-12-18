@@ -44,7 +44,7 @@ class ContactController extends Controller
 
         $contacts = $this->contacts->paginateForTenant(
             $tenantId,
-            $request->only(['search', 'assigned_to', 'tag', 'category_id']),
+            $request->only(['search', 'assigned_to', 'tag', 'category_id', 'sort_by', 'sort_dir']),
             $user,
             20,
         );
@@ -63,12 +63,13 @@ class ContactController extends Controller
 
         return Inertia::render('Admin/Contacts/Index', [
             'contacts' => $contacts->through(fn (Contact $contact) => $this->contactPayload($contact)),
-            'filters' => $request->only(['tenant_id', 'search', 'assigned_to', 'tag', 'category_id']),
+            'filters' => $request->only(['tenant_id', 'search', 'assigned_to', 'tag', 'category_id', 'sort_by', 'sort_dir']),
             'tenants' => $user->isMaster() ? $this->myCrmSyncTenants() : null,
             'users' => $usersQuery->get(),
             'tags' => $tags,
             'categories' => $this->categories->optionsForTenant($tenantId),
             'canCreate' => $user->can('create', Contact::class),
+            'canImport' => $user->canImportContacts() && $user->can('create', Contact::class),
             'canUpdate' => $user->can('contacts.update'),
             'canDelete' => $user->can('contacts.delete'),
         ]);
@@ -91,8 +92,19 @@ class ContactController extends Controller
             ->with('success', 'Contact created successfully.');
     }
 
+    public function downloadImportSample(): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        $this->authorizeContactImport();
+
+        $path = storage_path('app/samples/contacts-import-sample.csv');
+        abort_unless(is_file($path), 404);
+
+        return response()->download($path, 'contacts-import-sample.csv');
+    }
+
     public function previewImport(Request $request): JsonResponse
     {
+        $this->authorizeContactImport();
         $this->authorize('create', Contact::class);
 
         $request->validate([
@@ -110,6 +122,7 @@ class ContactController extends Controller
 
     public function import(Request $request): JsonResponse
     {
+        $this->authorizeContactImport();
         $this->authorize('create', Contact::class);
 
         $user = Auth::user();
@@ -436,6 +449,13 @@ class ContactController extends Controller
         $this->contacts->assertMyCrmSyncTenant($tenant);
     }
 
+    private function authorizeContactImport(): void
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        abort_unless($user instanceof User && $user->canImportContacts(), 403);
+    }
+
     private function assertContactTenantAccess(Request $request, Contact $contact): void
     {
         /** @var User $user */
@@ -457,7 +477,7 @@ class ContactController extends Controller
      */
     private function indexQueryParams(Request $request, int $tenantId): array
     {
-        $params = array_filter($request->only(['search', 'assigned_to', 'tag', 'category_id']));
+        $params = array_filter($request->only(['search', 'assigned_to', 'tag', 'category_id', 'sort_by', 'sort_dir']));
 
         /** @var User $user */
         $user = Auth::user();

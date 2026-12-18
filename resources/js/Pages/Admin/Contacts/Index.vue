@@ -2,15 +2,17 @@
 	<div>
 		<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
 			<h1 class="text-xl font-semibold">Contacts</h1>
-			<div v-if="canCreate" class="flex flex-wrap items-center gap-2">
+			<div v-if="canCreate || canImport" class="flex flex-wrap items-center gap-2">
 				<a
-					href="/samples/contacts-import-sample.csv"
+					v-if="canImport"
+					:href="route('admin.contacts.import.sample')"
 					download="contacts-import-sample.csv"
 					class="text-sm text-primary-700 underline decoration-primary-300 underline-offset-2 hover:text-primary-900 hover:decoration-primary-600"
 				>
 					Download sample file
 				</a>
 				<button
+					v-if="canImport"
 					type="button"
 					class="inline-flex items-center gap-2 rounded-lg border border-primary-600 px-4 py-2 text-sm text-primary-700 hover:bg-primary-50 disabled:opacity-60"
 					:disabled="importPreviewLoading"
@@ -33,6 +35,7 @@
 					{{ importPreviewLoading ? 'Reading file…' : 'Import CSV / Excel' }}
 				</button>
 				<button
+					v-if="canCreate"
 					type="button"
 					class="rounded-lg bg-primary-600 px-4 py-2 text-sm text-white hover:bg-primary-700"
 					@click="openCreateModal"
@@ -40,6 +43,7 @@
 					Add Contact
 				</button>
 				<input
+					v-if="canImport"
 					ref="importFileInput"
 					type="file"
 					accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
@@ -156,12 +160,16 @@
 				:value="contacts.data"
 				data-key="id"
 				striped-rows
+				lazy
+				:sort-field="filters.sort_by"
+				:sort-order="tableSortOrder"
 				table-style="min-width: 60rem"
+				@sort="onSort"
 				@row-click="onRowClick"
 				row-hover
 				class="cursor-pointer"
 			>
-				<PColumn header="Name" style="width: 180px">
+				<PColumn header="Name" field="name" sortable style="width: 180px">
 					<template #body="{ data }">
 						<button
 							type="button"
@@ -173,49 +181,49 @@
 					</template>
 				</PColumn>
 
-				<PColumn v-if="isColumnVisible('category')" header="Category" style="width: 160px">
+				<PColumn v-if="isColumnVisible('category')" header="Category" field="category" sortable style="width: 160px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.categoryName || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn v-if="isColumnVisible('company')" header="Company" style="width: 200px">
+				<PColumn v-if="isColumnVisible('company')" header="Company" field="company" sortable style="width: 200px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.companyName || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn v-if="isColumnVisible('email')" header="Email" style="width: 200px">
+				<PColumn v-if="isColumnVisible('email')" header="Email" field="email" sortable style="width: 200px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.email || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn v-if="isColumnVisible('phone')" header="Phone" style="width: 140px">
+				<PColumn v-if="isColumnVisible('phone')" header="Phone" field="phone" sortable style="width: 140px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.phone || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn v-if="isColumnVisible('phone2')" header="Phone 2" style="width: 140px">
+				<PColumn v-if="isColumnVisible('phone2')" header="Phone 2" field="phone_2" sortable style="width: 140px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.phone2 || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn v-if="isColumnVisible('city')" header="City" style="width: 140px">
+				<PColumn v-if="isColumnVisible('city')" header="City" field="city" sortable style="width: 140px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ data.city || '—' }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn v-if="isColumnVisible('assigned')" header="Assigned to" style="width: 140px">
+				<PColumn v-if="isColumnVisible('assigned')" header="Assigned to" field="assigned_to" sortable style="width: 140px">
 					<template #body="{ data }">
 						<span class="text-sm">{{ assignedUserName(data.assignedTo) }}</span>
 					</template>
 				</PColumn>
 
-				<PColumn v-if="isColumnVisible('tags')" header="Tags" style="width: 180px">
+				<PColumn v-if="isColumnVisible('tags')" header="Tags" field="tags" sortable style="width: 180px">
 					<template #body="{ data }">
 						<div class="flex flex-wrap gap-1">
 							<TagChip
@@ -229,7 +237,7 @@
 					</template>
 				</PColumn>
 
-				<PColumn v-if="isColumnVisible('added')" header="Added" style="width: 210px">
+				<PColumn v-if="isColumnVisible('added')" header="Added" field="date_added" sortable style="width: 210px">
 					<template #body="{ data }">
 						<span class="text-sm whitespace-nowrap">{{ formatAddedDate(data.dateAdded) }}</span>
 					</template>
@@ -759,6 +767,7 @@ const props = defineProps({
 	tags: Array,
 	categories: { type: Array, default: () => [] },
 	canCreate: Boolean,
+	canImport: Boolean,
 	canUpdate: Boolean,
 	canDelete: Boolean,
 });
@@ -831,13 +840,35 @@ function persistVisibleColumns(keys) {
 	}
 }
 
+const SORTABLE_FIELDS = ['name', 'category', 'company', 'email', 'phone', 'phone_2', 'city', 'assigned_to', 'tags', 'date_added'];
+
+function normalizeSortBy(value) {
+	const field = String(value || '').trim();
+	return SORTABLE_FIELDS.includes(field) ? field : 'date_added';
+}
+
+function defaultSortDir(sortBy) {
+	return sortBy === 'date_added' ? 'desc' : 'asc';
+}
+
+function normalizeSortDir(value, sortBy) {
+	const dir = String(value || '').trim().toLowerCase();
+	return dir === 'asc' || dir === 'desc' ? dir : defaultSortDir(sortBy);
+}
+
+const initialSortBy = normalizeSortBy(props.filters?.sort_by);
+
 const filters = reactive({
 	tenant_id: props.filters?.tenant_id || '',
 	search: props.filters?.search || '',
 	assigned_to: props.filters?.assigned_to || '',
 	tag: selectedTagFilter(props.filters?.tag),
 	category_id: props.filters?.category_id ? String(props.filters.category_id) : '',
+	sort_by: initialSortBy,
+	sort_dir: normalizeSortDir(props.filters?.sort_dir, initialSortBy),
 });
+
+const tableSortOrder = computed(() => (filters.sort_dir === 'asc' ? 1 : -1));
 
 const filteredTenants = ref([]);
 const tenantSelection = ref(null);
@@ -865,6 +896,15 @@ watch(
 	() => syncTenantSelectionFromFilters()
 );
 
+watch(
+	() => [props.filters?.sort_by, props.filters?.sort_dir],
+	() => {
+		const sortBy = normalizeSortBy(props.filters?.sort_by);
+		filters.sort_by = sortBy;
+		filters.sort_dir = normalizeSortDir(props.filters?.sort_dir, sortBy);
+	}
+);
+
 function searchTenants(event) {
 	const query = (event.query || '').trim().toLowerCase();
 	const source = props.tenants || [];
@@ -890,6 +930,13 @@ function resetFilters() {
 	filters.assigned_to = '';
 	filters.tag = [];
 	filters.category_id = '';
+	applyFilters();
+}
+
+function onSort(event) {
+	const sortBy = normalizeSortBy(event.sortField);
+	filters.sort_by = event.sortField ? sortBy : 'date_added';
+	filters.sort_dir = event.sortOrder === 1 ? 'asc' : event.sortOrder === -1 ? 'desc' : defaultSortDir(filters.sort_by);
 	applyFilters();
 }
 

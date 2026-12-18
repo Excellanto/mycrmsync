@@ -146,9 +146,6 @@ final class DashboardAnalyticsService
             ])
             ->all();
 
-        $userSyncHealth = $this->userSyncHealth($tenantId, $start, $end);
-        $usersNeverSynced = $this->usersNeverSyncedCount($tenantId);
-
         $contacts = $isMyCrmSync
             ? $this->myCrmSyncContactStats($tenantId, $start, $end, $callQuery)
             : null;
@@ -172,8 +169,6 @@ final class DashboardAnalyticsService
             'recordings' => $recordingStats,
             'sentiment' => $sentiment,
             'recent_recordings' => $recentRecordings,
-            'user_sync_health' => $userSyncHealth,
-            'users_never_synced' => $usersNeverSynced,
             'integration' => [
                 'slug' => $crmSlug,
                 'label' => $this->crmLabel($crmSlug),
@@ -281,8 +276,6 @@ final class DashboardAnalyticsService
             'recordings' => [],
             'sentiment' => [],
             'recent_recordings' => [],
-            'user_sync_health' => [],
-            'users_never_synced' => 0,
             'integration' => null,
             'contacts' => null,
         ];
@@ -474,72 +467,6 @@ final class DashboardAnalyticsService
             });
 
         return $buckets;
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function userSyncHealth(int $tenantId, Carbon $start, Carbon $end): array
-    {
-        $users = User::query()
-            ->where('tenant_id', $tenantId)
-            ->orderBy('name')
-            ->get(['id', 'name', 'email', 'last_login_at']);
-
-        $dateSql = $this->callLogDateSql();
-
-        $callStats = CallLog::query()
-            ->forTenantId($tenantId)
-            ->selectRaw("user_id, COUNT(*) as period_calls, MAX({$dateSql}) as last_call_at")
-            ->whereRaw("{$dateSql} >= ?", [$start])
-            ->whereRaw("{$dateSql} <= ?", [$end])
-            ->groupBy('user_id')
-            ->get()
-            ->keyBy('user_id');
-
-        $everSynced = CallLog::query()
-            ->forTenantId($tenantId)
-            ->selectRaw('user_id, COUNT(*) as total_calls')
-            ->groupBy('user_id')
-            ->pluck('total_calls', 'user_id');
-
-        return $users->map(function (User $user) use ($callStats, $everSynced, $end) {
-            $userKey = (string) $user->id;
-            $stats = $callStats->get($userKey);
-            $lastCallAt = $stats?->last_call_at;
-            $activeThreshold = $end->copy()->subDays(30);
-
-            $isActive = ($user->last_login_at && $user->last_login_at->gte($activeThreshold))
-                || ($lastCallAt && Carbon::parse($lastCallAt)->gte($activeThreshold));
-
-            return [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'last_login_at' => $user->last_login_at?->toIso8601String(),
-                'last_call_sync_at' => $lastCallAt ? Carbon::parse($lastCallAt)->toIso8601String() : null,
-                'calls_in_period' => (int) ($stats?->period_calls ?? 0),
-                'has_ever_synced' => isset($everSynced[$userKey]) && (int) $everSynced[$userKey] > 0,
-                'is_active' => $isActive,
-            ];
-        })->all();
-    }
-
-    private function usersNeverSyncedCount(int $tenantId): int
-    {
-        $syncedUserIds = CallLog::query()
-            ->forTenantId($tenantId)
-            ->distinct()
-            ->pluck('user_id')
-            ->map(fn ($id) => is_numeric($id) ? (int) $id : null)
-            ->filter()
-            ->values()
-            ->all();
-
-        return User::query()
-            ->where('tenant_id', $tenantId)
-            ->whereNotIn('id', $syncedUserIds)
-            ->count();
     }
 
     /**

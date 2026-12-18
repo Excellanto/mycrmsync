@@ -12,6 +12,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 final class CrmTaskService
@@ -28,6 +30,26 @@ final class CrmTaskService
      * @return LengthAwarePaginator<int, CrmTask>
      */
     public function paginateForUser(User $user, array $filters, int $perPage = 20): LengthAwarePaginator
+    {
+        return $this->queryForUser($user, $filters)->paginate($perPage)->withQueryString();
+    }
+
+    /**
+     * Unpaginated task list for the Kanban board, which groups every matching status.
+     *
+     * @param  array{status?: string, kind?: string, tenant_id?: int|null}  $filters
+     * @return Collection<int, CrmTask>
+     */
+    public function listForUser(User $user, array $filters): Collection
+    {
+        return $this->queryForUser($user, $filters)->get();
+    }
+
+    /**
+     * @param  array{status?: string, kind?: string, tenant_id?: int|null}  $filters
+     * @return Builder<CrmTask>
+     */
+    private function queryForUser(User $user, array $filters): Builder
     {
         $tenantId = $this->tenantIdFor($user, $filters['tenant_id'] ?? null);
 
@@ -50,7 +72,7 @@ final class CrmTaskService
             $query->where('is_reminder', false);
         }
 
-        return $query->paginate($perPage)->withQueryString();
+        return $query;
     }
 
     /**

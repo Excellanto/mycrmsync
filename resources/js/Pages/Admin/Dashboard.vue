@@ -359,37 +359,6 @@
 					/>
 				</div>
 			</DashboardSection>
-
-			<DashboardSection class="mt-4" title="User sync health">
-				<div class="mb-4 flex flex-wrap gap-4">
-					<StatCard label="Users never synced" :value="analytics.users_never_synced" icon="pi pi-cloud-upload" tone="danger" />
-					<StatCard
-						label="Active users (30d)"
-						:value="analytics.user_sync_health.filter((u) => u.is_active).length"
-						icon="pi pi-verified"
-						tone="success"
-					/>
-				</div>
-				<div class="overflow-x-auto">
-					<PDataTable :value="analytics.user_sync_health" data-key="id" striped-rows size="small">
-						<PColumn header="User" field="name" />
-						<PColumn header="Calls in period" field="calls_in_period" style="width: 120px" />
-						<PColumn header="Last call sync" style="width: 170px">
-							<template #body="{ data }">{{ formatDateTime(data.last_call_sync_at) }}</template>
-						</PColumn>
-						<PColumn header="Last login" style="width: 170px">
-							<template #body="{ data }">{{ formatDateTime(data.last_login_at) }}</template>
-						</PColumn>
-						<PColumn header="Status" style="width: 130px">
-							<template #body="{ data }">
-								<Badge v-if="!data.has_ever_synced" color="red">Never synced</Badge>
-								<Badge v-else-if="data.is_active" color="green">Active</Badge>
-								<Badge v-else color="yellow">Inactive</Badge>
-							</template>
-						</PColumn>
-					</PDataTable>
-				</div>
-			</DashboardSection>
 		</template>
 	</div>
 </template>

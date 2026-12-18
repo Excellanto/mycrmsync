@@ -599,13 +599,22 @@ final class ContactService
     private function applySort(Builder $query, array $params): void
     {
         $sortBy = strtolower(trim((string) ($params['sort_by'] ?? $params['sortBy'] ?? 'date_added')));
-        if (! in_array($sortBy, ['name', 'date_added', 'activity'], true)) {
+        $sortBy = match ($sortBy) {
+            'company_name', 'companyname' => 'company',
+            'phone2' => 'phone_2',
+            'assigned', 'assignedto' => 'assigned_to',
+            'added', 'created_at' => 'date_added',
+            default => $sortBy,
+        };
+
+        $allowed = ['name', 'category', 'company', 'email', 'phone', 'phone_2', 'city', 'assigned_to', 'tags', 'date_added', 'activity'];
+        if (! in_array($sortBy, $allowed, true)) {
             $sortBy = 'date_added';
         }
 
         $sortDir = strtolower(trim((string) ($params['sort_dir'] ?? $params['sortDir'] ?? '')));
         if (! in_array($sortDir, ['asc', 'desc'], true)) {
-            $sortDir = $sortBy === 'name' ? 'asc' : 'desc';
+            $sortDir = in_array($sortBy, ['date_added', 'activity'], true) ? 'desc' : 'asc';
         }
 
         $table = $query->getModel()->getTable();
@@ -614,8 +623,26 @@ final class ContactService
         match ($sortBy) {
             'name' => $query
                 ->orderByRaw(
-                    "lower(trim(concat(coalesce({$table}.first_name, ''), ' ', coalesce({$table}.last_name, '')))) {$dirSql}"
+                    "nullif(lower(trim(concat(coalesce({$table}.first_name, ''), ' ', coalesce({$table}.last_name, '')))), '') {$dirSql} nulls last"
                 )
+                ->orderBy("{$table}.id"),
+            'category' => $query
+                ->orderByRaw(
+                    "(select lower(trim(contact_categories.name)) from contact_categories where contact_categories.id = {$table}.contact_category_id) {$dirSql} nulls last"
+                )
+                ->orderBy("{$table}.id"),
+            'company' => $this->orderByNullableText($query, $table, 'company_name', $dirSql),
+            'email' => $this->orderByNullableText($query, $table, 'email', $dirSql),
+            'phone' => $this->orderByNullableText($query, $table, 'phone', $dirSql),
+            'phone_2' => $this->orderByNullableText($query, $table, 'phone_2', $dirSql),
+            'city' => $this->orderByNullableText($query, $table, 'city', $dirSql),
+            'assigned_to' => $query
+                ->orderByRaw(
+                    "(select lower(trim(users.name)) from users where users.id = {$table}.assigned_to) {$dirSql} nulls last"
+                )
+                ->orderBy("{$table}.id"),
+            'tags' => $query
+                ->orderByRaw($this->tagsSortSql($table, $dirSql))
                 ->orderBy("{$table}.id"),
             'activity' => $query
                 ->orderByRaw(
@@ -635,6 +662,22 @@ final class ContactService
                 ->orderBy("{$table}.created_at", $sortDir)
                 ->orderBy("{$table}.id"),
         };
+    }
+
+    private function orderByNullableText(Builder $query, string $table, string $column, string $dirSql): void
+    {
+        $query
+            ->orderByRaw("lower(nullif(trim({$table}.{$column}), '')) {$dirSql} nulls last")
+            ->orderBy("{$table}.id");
+    }
+
+    private function tagsSortSql(string $table, string $dirSql): string
+    {
+        if (DB::getDriverName() === 'pgsql') {
+            return "(select lower(string_agg(tag_value, ', ' order by tag_value)) from jsonb_array_elements_text(case when jsonb_typeof(coalesce({$table}.tags::jsonb, '[]'::jsonb)) = 'array' then coalesce({$table}.tags::jsonb, '[]'::jsonb) else '[]'::jsonb end) as tag_value) {$dirSql} nulls last";
+        }
+
+        return "lower(coalesce({$table}.tags, '')) {$dirSql}";
     }
 
     /**

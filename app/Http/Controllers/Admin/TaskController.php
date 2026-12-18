@@ -8,43 +8,68 @@ use App\Models\CrmTask;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Tasks\CrmTaskService;
+use App\Services\Tasks\TaskVoiceNoteService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 
 class TaskController extends Controller
 {
     public function __construct(
         private readonly CrmTaskService $tasks,
+        private readonly TaskVoiceNoteService $voiceNotes,
     ) {}
 
     public function index(Request $request): Response
     {
         /** @var User $user */
         $user = Auth::user();
+        $view = (string) $request->query('view', 'table');
+        if (! in_array($view, ['table', 'kanban'], true)) {
+            $view = 'table';
+        }
+
         $filters = [
-            'status' => (string) $request->query('status', CrmTask::STATUS_OPEN),
+            'status' => $view === 'kanban'
+                ? 'all'
+                : (string) $request->query('status', CrmTask::STATUS_OPEN),
             'kind' => (string) $request->query('kind', 'all'),
             'tenant_id' => $request->query('tenant_id'),
+            'view' => $view,
         ];
 
         $tenant = $this->resolveTenant($user, $filters['tenant_id']);
-        $tasks = $tenant === null
-            ? CrmTask::query()->whereRaw('0 = 1')->paginate(20)
-            : $this->tasks->paginateForUser($user, [
-                ...$filters,
-                'tenant_id' => $tenant->id,
-            ]);
+        $listFilters = [
+            ...$filters,
+            'tenant_id' => $tenant?->id,
+        ];
+
+        if ($tenant === null) {
+            $tasks = CrmTask::query()->whereRaw('0 = 1')->paginate(20);
+            $taskPayload = $tasks->through(fn (CrmTask $task) => $this->tasks->payload($task, $user));
+        } elseif ($view === 'kanban') {
+            $taskPayload = [
+                'data' => $this->tasks->listForUser($user, $listFilters)
+                    ->map(fn (CrmTask $task) => $this->tasks->payload($task, $user))
+                    ->values(),
+                'links' => [],
+            ];
+        } else {
+            $taskPayload = $this->tasks->paginateForUser($user, $listFilters)
+                ->through(fn (CrmTask $task) => $this->tasks->payload($task, $user));
+        }
 
         return Inertia::render('Admin/Tasks/Index', [
-            'tasks' => $tasks->through(fn (CrmTask $task) => $this->tasks->payload($task, $user)),
+            'tasks' => $taskPayload,
             'filters' => [
                 'status' => $filters['status'],
                 'kind' => $filters['kind'],
                 'tenant_id' => $tenant?->id,
+                'view' => $view,
             ],
             'tenants' => $user->isMaster()
                 ? Tenant::query()->orderBy('company_name')->get(['id', 'company_name'])
@@ -80,6 +105,64 @@ class TaskController extends Controller
 
         return response()->json([
             'contacts' => $this->tasks->searchContacts($tenant, (string) ($data['q'] ?? ''), $user),
+        ]);
+    }
+
+    public function transcript(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        if (! $user->can('tasks.create') && ! $user->can('tasks.update')) {
+            abort(403);
+        }
+
+        $data = $request->validate([
+            'voice_note' => ['nullable', 'file', 'mimetypes:audio/*,video/mp4,video/webm,application/octet-stream,application/ogg', 'max:51200'],
+            'task_id' => ['nullable', 'uuid'],
+            'tenant_id' => ['nullable', 'integer'],
+        ]);
+
+        set_time_limit(120);
+
+        try {
+            if ($request->hasFile('voice_note')) {
+                $tenant = $this->resolveTenant($user, $data['tenant_id'] ?? null);
+                if ($tenant === null) {
+                    throw ValidationException::withMessages([
+                        'tenant_id' => ['Choose a company first.'],
+                    ]);
+                }
+
+                $result = $this->voiceNotes->transcribeUpload($tenant, $request->file('voice_note'));
+            } elseif (! empty($data['task_id'])) {
+                $task = CrmTask::query()->findOrFail($data['task_id']);
+                $this->tasks->assertCanManage($user, $task);
+                $result = $this->voiceNotes->transcribeStored($task);
+            } else {
+                throw ValidationException::withMessages([
+                    'voice_note' => ['Record or keep a voice note before getting the transcript.'],
+                ]);
+            }
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (RuntimeException $e) {
+            $status = $e->getCode() >= 400 && $e->getCode() < 600 ? (int) $e->getCode() : 502;
+
+            return response()->json([
+                'message' => $e->getMessage() !== '' ? $e->getMessage() : 'Could not transcribe the voice note.',
+            ], $status);
+        }
+
+        $transcription = trim((string) ($result['transcription'] ?? ''));
+        if ($transcription === '') {
+            throw ValidationException::withMessages([
+                'voice_note' => ['The voice note had no speech to transcribe.'],
+            ]);
+        }
+
+        return response()->json([
+            'transcription' => $transcription,
+            'duration_sec' => $result['duration_sec'] ?? null,
         ]);
     }
 
