@@ -9,7 +9,7 @@ use App\Http\Controllers\IntegrationSettingsController;
 use App\Http\Controllers\LanguageStringController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\RoleAssignmentRulesController;
+use App\Http\Controllers\AccessRuleController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SiteSettingController;
 use App\Http\Controllers\UserController;
@@ -85,7 +85,9 @@ Route::prefix('admin')
         Route::post('/users/{user}/impersonate', [\App\Http\Controllers\ImpersonationController::class, 'store'])->name('users.impersonate');
         Route::post('/users/{user}/assign-roles', [UserController::class, 'assignRoles'])->name('users.assignRoles');
         Route::post('/users/{user}/give-permissions', [UserController::class, 'givePermissions'])->name('users.givePermissions');
-        Route::get('/role-assignment-rules', [RoleAssignmentRulesController::class, 'index'])->name('role-assignment-rules.index');
+        Route::get('/access-rules', [AccessRuleController::class, 'index'])->name('access-rules.index');
+        Route::put('/access-rules/tenant', [AccessRuleController::class, 'updateTenant'])->name('access-rules.tenant');
+        Route::put('/access-rules/user', [AccessRuleController::class, 'updateUser'])->name('access-rules.user');
 
         // Roles
         Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');

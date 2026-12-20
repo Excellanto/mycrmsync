@@ -50,8 +50,13 @@ class User extends Authenticatable
         return $this->roles()->where('slug', 'super_admin')->exists();
     }
 
+    public function allowsRule(string $key): bool
+    {
+        return app(\App\Services\AccessRules\AccessRuleService::class)->allows($this, $key);
+    }
+
     /**
-     * Tenant User without a broader admin role. The users table lists only this account.
+     * The users table lists only this account.
      */
     public function listsOnlyOwnUser(): bool
     {
@@ -59,28 +64,22 @@ class User extends Authenticatable
             return false;
         }
 
-        $roles = $this->roles()->get(['roles.name', 'roles.slug']);
-        $isTenantUser = $roles->contains(
-            fn ($role) => $role->slug === 'tenant_user' || $role->name === 'Tenant User'
-        );
-        $isTenantAdmin = $roles->contains(
-            fn ($role) => $role->slug === 'tenant_admin' || $role->name === 'Tenant Admin'
-        );
-
-        return $isTenantUser && ! $isTenantAdmin;
+        return ! $this->allowsRule('users.view_company_users');
     }
 
     /**
-     * Contact CSV/Excel import is limited to Super Admin and Tenant Admin.
+     * Contact CSV/Excel import follows the contacts.import access rule.
      */
     public function canImportContacts(): bool
     {
-        if ($this->isMaster()) {
-            return true;
-        }
+        return $this->allowsRule('contacts.import');
+    }
 
-        return $this->roles()->where(function ($query) {
-            $query->where('slug', 'tenant_admin')->orWhere('name', 'Tenant Admin');
-        })->exists();
+    /**
+     * Contact deletion is blocked when Hide Delete Option is on.
+     */
+    public function canDeleteContacts(): bool
+    {
+        return $this->can('contacts.delete') && ! $this->allowsRule('contacts.hide_delete');
     }
 }

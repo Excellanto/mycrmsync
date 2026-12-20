@@ -39,6 +39,7 @@ class HandleInertiaRequests extends Middleware
                 'contact_management_available' => fn () => $this->authBundle($request)['contact_management_available'],
                 'tag_management_available' => fn () => $this->authBundle($request)['tag_management_available'],
                 'can' => fn () => $this->authBundle($request)['can'],
+                'access_rules' => fn () => $this->authBundle($request)['access_rules'] ?? [],
             ],
             'crm' => [
                 'enabled' => fn () => $request->user()

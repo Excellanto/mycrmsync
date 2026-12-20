@@ -12,7 +12,11 @@ class TenantPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->can('tenants.view');
+        if ($user->isMaster()) {
+            return $user->can('tenants.view');
+        }
+
+        return $user->can('tenants.view') && $user->allowsRule('tenants.manage_own_company');
     }
 
     /**
@@ -26,6 +30,10 @@ class TenantPolicy
 
         if ($user->isMaster()) {
             return true;
+        }
+
+        if (! $user->allowsRule('tenants.manage_own_company')) {
+            return false;
         }
 
         return $user->tenant_id !== null && (int) $user->tenant_id === (int) $tenant->id;
@@ -50,6 +58,10 @@ class TenantPolicy
 
         if ($user->isMaster()) {
             return true;
+        }
+
+        if (! $user->allowsRule('tenants.manage_own_company')) {
+            return false;
         }
 
         return $user->tenant_id !== null && (int) $user->tenant_id === (int) $tenant->id;

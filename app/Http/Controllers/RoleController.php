@@ -125,7 +125,7 @@ class RoleController extends Controller
         // User Management with sub-headings: Users, Roles, Permissions, Activity
         $userMgmtSubs = [
             'Users' => $permissions->filter(fn ($p) => str_starts_with($p->name, 'users.') || $p->name === 'nav.user-management.users.show')->sortBy('name')->values(),
-            'Assignment rules' => $permissions->filter(fn ($p) => $p->name === 'nav.user-management.assignment-rules.show')->sortBy('name')->values(),
+            'Access rules' => $permissions->filter(fn ($p) => $p->name === 'nav.user-management.access-rules.show')->sortBy('name')->values(),
             'Roles' => $permissions->filter(fn ($p) => str_starts_with($p->name, 'roles.') || $p->name === 'nav.user-management.roles.show')->sortBy('name')->values(),
             'Permissions' => $permissions->filter(fn ($p) => str_starts_with($p->name, 'permissions.') || $p->name === 'nav.user-management.permissions.show')->sortBy('name')->values(),
             'Activity' => $permissions->filter(fn ($p) => str_starts_with($p->name, 'activity-logs.') || $p->name === 'nav.user-management.activity-logs.show')->sortBy('name')->values(),

@@ -439,7 +439,9 @@ final class GhlCompatController extends Controller
      */
     public function deleteContact(Request $request): JsonResponse
     {
-        ['tenant' => $tenant] = $this->resolveAuthenticatedContext($request);
+        ['user' => $user, 'tenant' => $tenant] = $this->resolveAuthenticatedContext($request);
+
+        abort_unless($user->canDeleteContacts(), 403, 'Contact deletion is not allowed.');
 
         $data = $request->validate($this->contactIdInputRules());
         $contactId = $this->resolvedContactIdFromData($data);

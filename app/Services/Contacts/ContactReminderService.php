@@ -438,16 +438,7 @@ final class ContactReminderService
 
     public function managesTenantReminders(User $user): bool
     {
-        if ($user->isMaster()) {
-            return true;
-        }
-
-        return $user->roles()
-            ->where(function ($query) {
-                $query->where('slug', 'tenant_admin')
-                    ->orWhere('name', 'Tenant Admin');
-            })
-            ->exists();
+        return $user->allowsRule('reminders.manage_tenant');
     }
 
     private function tasks(): CrmTaskService

@@ -84,7 +84,7 @@ class PermissionSeeder extends Seeder
             'nav.api-management.mapped-apis.show',
             'nav.user-management.show',
             'nav.user-management.users.show',
-            'nav.user-management.assignment-rules.show',
+            'nav.user-management.access-rules.show',
             'nav.user-management.roles.show',
             'nav.user-management.activity-logs.show',
             'nav.url-management.show',

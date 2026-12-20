@@ -30,6 +30,7 @@ class RoleSeeder extends Seeder
         // company (own-tenant) management so Integration / Company screens work.
         $excludedForTenantUser = [
             'nav.user-management.tenants.show',
+            'nav.user-management.access-rules.show',
             'tenants.view',
             'tenants.update',
         ];

@@ -46,7 +46,7 @@ class ContactPolicy
 
     public function delete(User $user, Contact $contact): bool
     {
-        if (! $user->can('contacts.delete')) {
+        if (! $user->canDeleteContacts()) {
             return false;
         }
 
@@ -71,7 +71,7 @@ class ContactPolicy
             return false;
         }
 
-        if ($user->hasRole('tenant_admin')) {
+        if ($user->allowsRule('notes.manage_all')) {
             return true;
         }
 

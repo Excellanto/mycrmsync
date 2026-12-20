@@ -147,6 +147,10 @@ const canImpersonateUsers = computed(() => {
 		return true;
 	}
 
+	if (page.props.auth?.access_rules?.['users.impersonate'] !== true) {
+		return false;
+	}
+
 	return (page.props.auth?.permissions || []).includes('users.impersonate');
 });
 const showActions = computed(

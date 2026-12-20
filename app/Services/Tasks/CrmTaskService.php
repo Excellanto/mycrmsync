@@ -339,7 +339,7 @@ final class CrmTaskService
             return false;
         }
 
-        if ($this->isTenantAdmin($user)) {
+        if ($user->allowsRule('tasks.delete_others')) {
             return true;
         }
 
@@ -479,16 +479,6 @@ final class CrmTaskService
             'sync_error' => $task->sync_error,
             'voice_note' => $this->voiceNotes->payload($task),
         ];
-    }
-
-    private function isTenantAdmin(User $user): bool
-    {
-        return $user->roles()
-            ->where(function ($query): void {
-                $query->where('slug', 'tenant_admin')
-                    ->orWhere('name', 'Tenant Admin');
-            })
-            ->exists();
     }
 
     private function restrictToVisibleTasks(\Illuminate\Database\Eloquent\Builder $query, User $user): void

@@ -393,10 +393,10 @@
 							<span v-show="!sidebarCollapsed">Users</span>
 						</Link>
 						<Link
-							v-if="showAssignmentRulesNav"
-							:href="route('admin.role-assignment-rules.index')"
-							:class="subNavClass(isPathActive('/admin/role-assignment-rules'), sidebarCollapsed)"
-							title="Role assignment rules"
+							v-if="showAccessRulesNav"
+							:href="route('admin.access-rules.index')"
+							:class="subNavClass(isPathActive('/admin/access-rules'), sidebarCollapsed)"
+							title="Access rules"
 						>
 							<svg class="h-4 w-4 shrink-0 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 								<path
@@ -406,7 +406,7 @@
 									d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
 								/>
 							</svg>
-							<span v-show="!sidebarCollapsed">Assignment rules</span>
+							<span v-show="!sidebarCollapsed">Access rules</span>
 						</Link>
 						<Link
 							v-if="showTenantsNav"
@@ -823,7 +823,7 @@ const isUserMgmtSectionActive = computed(
 		pathMatchesPrefix('/admin/roles') ||
 		pathMatchesPrefix('/admin/permissions') ||
 		pathMatchesPrefix('/admin/activity-logs') ||
-		pathMatchesPrefix('/admin/role-assignment-rules')
+		pathMatchesPrefix('/admin/access-rules')
 );
 
 const isSettingsSectionActive = computed(
@@ -953,11 +953,11 @@ const navUserMgmtParentAllowed = computed(() => {
 	if (permissionNames.value.includes('user-management.show-in-sidebar')) return true;
 	return false;
 });
+const accessRules = computed(() => page.props.auth?.access_rules || {});
 const seesOnlyOwnUser = computed(() => {
 	const current = user.value;
 	if (!current || current.is_master) return false;
-	const slugs = Array.isArray(current.role_slugs) ? current.role_slugs : [];
-	return slugs.includes('tenant_user') && !slugs.includes('tenant_admin');
+	return accessRules.value['users.view_company_users'] !== true;
 });
 const showUsersNav = computed(() => {
 	if (showAllMenus.value) return true;
@@ -966,10 +966,13 @@ const showUsersNav = computed(() => {
 	// Require explicit nav permission when nav.* permissions are used; legacy fallback to users.view when none exist
 	return canShowNav('nav.user-management.users.show', 'users.view');
 });
-const showAssignmentRulesNav = computed(() => {
+const showAccessRulesNav = computed(() => {
 	if (showAllMenus.value) return true;
+	if (seesOnlyOwnUser.value) return false;
+	const slugs = Array.isArray(user.value?.role_slugs) ? user.value.role_slugs : [];
+	if (!slugs.includes('tenant_admin')) return false;
 	if (!navUserMgmtParentAllowed.value) return false;
-	return canShowNav('nav.user-management.assignment-rules.show', 'users.view');
+	return canShowNav('nav.user-management.access-rules.show', 'tenants.update');
 });
 const showRolesNav = computed(() => {
 	if (showAllMenus.value) return true;
@@ -993,6 +996,7 @@ const showUrlManagementNav = computed(() => {
 const showTenantsNav = computed(() => {
 	if (showAllMenus.value) return true;
 	if (!navUserMgmtParentAllowed.value) return false;
+	if (!user.value?.is_master && accessRules.value['tenants.manage_own_company'] !== true) return false;
 	return canShowNav('nav.user-management.tenants.show', 'tenants.view');
 });
 const tenantsNavHref = computed(() => {
@@ -1062,7 +1066,7 @@ const isContactManagementSectionActive = computed(
 const showUserMgmtModule = computed(
 	() =>
 		showUsersNav.value ||
-		showAssignmentRulesNav.value ||
+		showAccessRulesNav.value ||
 		showRolesNav.value ||
 		showPermissionsNav.value ||
 		showActivityLogsNav.value ||

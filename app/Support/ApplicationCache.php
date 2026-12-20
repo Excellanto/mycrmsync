@@ -219,6 +219,7 @@ final class ApplicationCache
             ],
             'contact_management_available' => false,
             'tag_management_available' => false,
+            'access_rules' => [],
         ];
     }
 
@@ -314,6 +315,7 @@ final class ApplicationCache
             ],
             'contact_management_available' => $contactManagementAvailable,
             'tag_management_available' => $tagManagementAvailable,
+            'access_rules' => app(\App\Services\AccessRules\AccessRuleService::class)->resolvedMap($user),
         ];
     }
 }

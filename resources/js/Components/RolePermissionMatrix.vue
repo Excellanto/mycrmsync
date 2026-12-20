@@ -172,7 +172,7 @@ const subModuleNavPermissionMap = {
 	},
 	'User Management': {
 		'Users': 'nav.user-management.users.show',
-		'Assignment rules': 'nav.user-management.assignment-rules.show',
+		'Access rules': 'nav.user-management.access-rules.show',
 		'Roles': 'nav.user-management.roles.show',
 		'Permissions': 'nav.user-management.permissions.show',
 		'Activity': 'nav.user-management.activity-logs.show',

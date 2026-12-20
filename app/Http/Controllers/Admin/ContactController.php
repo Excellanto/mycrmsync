@@ -71,7 +71,7 @@ class ContactController extends Controller
             'canCreate' => $user->can('create', Contact::class),
             'canImport' => $user->canImportContacts() && $user->can('create', Contact::class),
             'canUpdate' => $user->can('contacts.update'),
-            'canDelete' => $user->can('contacts.delete'),
+            'canDelete' => $user->canDeleteContacts(),
         ]);
     }
 

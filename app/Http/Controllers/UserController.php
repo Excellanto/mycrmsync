@@ -32,7 +32,7 @@ class UserController extends Controller
         $actor = auth()->user();
         $showIntegratedUser = $this->showsIntegratedUserMapping($actor->tenant_id);
 
-        $mayAssignRoles = ! $actor->listsOnlyOwnUser();
+        $mayAssignRoles = $actor->allowsRule('users.assign_roles');
 
         return Inertia::render('Admin/Users/Create', [
             'can_assign_roles' => $mayAssignRoles,
@@ -53,7 +53,7 @@ class UserController extends Controller
         $user->load(['roles', 'permissions']);
         $showIntegratedUser = $this->showsIntegratedUserMapping($user->tenant_id);
 
-        $mayAssignRoles = ! $actor->listsOnlyOwnUser();
+        $mayAssignRoles = $actor->allowsRule('users.assign_roles');
 
         return Inertia::render('Admin/Users/Edit', [
             'can_assign_roles' => $mayAssignRoles,
@@ -144,7 +144,7 @@ class UserController extends Controller
             ? ($creatingWithTenantContext ? (int) $request->input('tenant_id') : null)
             : $currentUser->tenant_id;
 
-        $mayAssignRoles = ! $currentUser->listsOnlyOwnUser();
+        $mayAssignRoles = $currentUser->allowsRule('users.assign_roles');
 
         $rules = [
             'name' => ['required', 'string', 'min:3', 'max:255'],
@@ -277,7 +277,7 @@ class UserController extends Controller
         }
         $user->save();
 
-        if (! auth()->user()->listsOnlyOwnUser()) {
+        if (auth()->user()->allowsRule('users.assign_roles')) {
             if (isset($data['roles'])) {
                 $roleModels = $this->validatedAssignableRoles(auth()->user(), $data['roles']);
                 $user->syncRoles($roleModels->all());
@@ -303,7 +303,7 @@ class UserController extends Controller
     public function assignRoles(Request $request, User $user)
     {
         $this->authorize('update', $user);
-        if ($request->user()->listsOnlyOwnUser()) {
+        if (! $request->user()->allowsRule('users.assign_roles')) {
             abort(403);
         }
         $data = $request->validate([
@@ -320,7 +320,7 @@ class UserController extends Controller
     public function givePermissions(Request $request, User $user)
     {
         $this->authorize('update', $user);
-        if ($request->user()->listsOnlyOwnUser()) {
+        if (! $request->user()->allowsRule('users.assign_roles')) {
             abort(403);
         }
         $data = $request->validate([

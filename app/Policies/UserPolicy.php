@@ -75,15 +75,11 @@ class UserPolicy
 
 	public function impersonate(User $user, User $model): bool
 	{
-		if ($user->listsOnlyOwnUser()) {
-			return false;
-		}
-
 		if ($user->id === $model->id || $model->isMaster()) {
 			return false;
 		}
 
-		if (! $user->can('users.impersonate')) {
+		if (! $user->allowsRule('users.impersonate') || ! $user->can('users.impersonate')) {
 			return false;
 		}
 
