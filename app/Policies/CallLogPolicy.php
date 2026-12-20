@@ -30,7 +30,7 @@ class CallLogPolicy
 
     public function delete(User $user, CallLog $callLog): bool
     {
-        if (! $user->can('call-logs.delete')) {
+        if (! $user->canDeleteCallLogs()) {
             return false;
         }
 

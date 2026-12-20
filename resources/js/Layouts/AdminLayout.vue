@@ -861,7 +861,7 @@ const contactManagementOpen = ref(false);
 const apiManagementOpen = ref(false);
 const configurationsOpen = ref(false);
 const settingsOpen = ref(false);
-const reportsOpen = ref(true);
+const reportsOpen = ref(false);
 
 const lockedReportNavItems = [
 	{ key: 'call-activity', label: 'Call activity' },

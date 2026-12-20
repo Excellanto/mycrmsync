@@ -110,6 +110,17 @@ final class AccessRuleCatalog
                 'defaults' => ['tenant_admin' => false, 'tenant_user' => true],
             ],
             [
+                'key' => 'call-logs.hide_delete',
+                'title' => 'Hide Delete Option for Call Logs',
+                'description' => 'Hide the Delete call log button and block call log deletion.',
+                'group' => 'Call logs',
+                'locked' => false,
+                'tenant_editable' => true,
+                'user_overridable' => true,
+                'inverted' => true,
+                'defaults' => ['tenant_admin' => false, 'tenant_user' => true],
+            ],
+            [
                 'key' => 'tenants.manage_own_company',
                 'title' => 'Manage own company',
                 'description' => 'Open the Company page for profile, logo, and CRM integration.',

@@ -82,4 +82,12 @@ class User extends Authenticatable
     {
         return $this->can('contacts.delete') && ! $this->allowsRule('contacts.hide_delete');
     }
+
+    /**
+     * Call log deletion is blocked when Hide Delete Option is on.
+     */
+    public function canDeleteCallLogs(): bool
+    {
+        return $this->can('call-logs.delete') && ! $this->allowsRule('call-logs.hide_delete');
+    }
 }

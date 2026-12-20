@@ -114,7 +114,7 @@ class CallLogController extends Controller
                 : null,
             'users' => $usersQuery->get(),
             'directions' => ['INCOMING', 'OUTGOING', 'MISSED', 'UNKNOWN'],
-            'canDelete' => $user->can('call-logs.delete'),
+            'canDelete' => $user->canDeleteCallLogs(),
         ]);
     }
 
