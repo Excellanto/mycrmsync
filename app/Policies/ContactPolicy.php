@@ -37,11 +37,7 @@ class ContactPolicy
             return false;
         }
 
-        if ($user->isMaster()) {
-            return true;
-        }
-
-        return (int) $contact->tenant_id === (int) $user->tenant_id;
+        return $this->canMutate($user, $contact);
     }
 
     public function delete(User $user, Contact $contact): bool
@@ -50,16 +46,12 @@ class ContactPolicy
             return false;
         }
 
-        if ($user->isMaster()) {
-            return true;
-        }
-
-        return (int) $contact->tenant_id === (int) $user->tenant_id;
+        return $this->canMutate($user, $contact);
     }
 
     public function manageNote(User $user, ContactNote $note): bool
     {
-        if (! $user->can('contacts.update')) {
+        if (! $user->can('contacts.view')) {
             return false;
         }
 
@@ -76,5 +68,25 @@ class ContactPolicy
         }
 
         return (int) $note->user_id === (int) $user->id;
+    }
+
+    /**
+     * Super Admin, Tenant Admin, the creator, and the current assignee may change a contact.
+     */
+    private function canMutate(User $user, Contact $contact): bool
+    {
+        if ($user->isMaster()) {
+            return true;
+        }
+
+        if ((int) $contact->tenant_id !== (int) $user->tenant_id) {
+            return false;
+        }
+
+        if ($user->isTenantAdmin()) {
+            return true;
+        }
+
+        return $contact->isCreatedOrAssignedTo($user);
     }
 }

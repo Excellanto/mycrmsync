@@ -50,6 +50,15 @@ class User extends Authenticatable
         return $this->roles()->where('slug', 'super_admin')->exists();
     }
 
+    public function isTenantAdmin(): bool
+    {
+        if ($this->isMaster() || $this->tenant_id === null) {
+            return false;
+        }
+
+        return $this->roles()->where('slug', 'tenant_admin')->exists();
+    }
+
     public function allowsRule(string $key): bool
     {
         return app(\App\Services\AccessRules\AccessRuleService::class)->allows($this, $key);

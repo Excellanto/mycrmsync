@@ -32,8 +32,8 @@ final class TaskController extends Controller
     /**
      * List tasks
      *
-     * Includes reminder tasks. A task with no assignees is visible to every user in the tenant.
-     * A task with assignees is visible only to those users.
+     * Includes reminder tasks. Tenant admins see every task in the company.
+     * Other users see unassigned tasks and tasks assigned to them.
      * `voice_note` is the attached recording, or null when the task has none.
      *
      * @queryParam user_id int required Must match the authenticated user. Example: 1
@@ -142,10 +142,14 @@ final class TaskController extends Controller
         ['user' => $user] = $this->resolveCrmApiContext($request);
         $task = $this->authorizedTask($request, $user);
 
+        if ($task->is_assignment && ! $request->filled('due_at')) {
+            $request->merge(['due_at' => null]);
+        }
+
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'body' => ['nullable', 'string'],
-            'due_at' => ['required', 'date'],
+            'due_at' => [$task->is_assignment ? 'nullable' : 'required', 'date'],
             'contactId' => ['nullable', 'string', 'max:191'],
             'contact_id' => ['nullable', 'string', 'max:191'],
             'contact_name' => ['nullable', 'string', 'max:255'],
@@ -160,7 +164,7 @@ final class TaskController extends Controller
         $payload = [
             'title' => $data['title'],
             'body' => $data['body'] ?? null,
-            'due_at' => $data['due_at'],
+            'due_at' => $data['due_at'] ?? null,
         ];
 
         if ($request->exists('contactId') || $request->exists('contact_id')) {

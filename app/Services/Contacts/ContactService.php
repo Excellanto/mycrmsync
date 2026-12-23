@@ -11,6 +11,7 @@ use App\Models\Tenant;
 use App\Models\TenantTag;
 use App\Models\TenantTagColor;
 use App\Models\User;
+use App\Services\Tasks\ContactAssignmentTaskService;
 use App\Support\ApplicationCache;
 use App\Support\PhoneNormalizer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -253,8 +254,12 @@ final class ContactService
             $actor,
         );
         $attributes['tenant_id'] = $tenantId;
+        $attributes['created_by'] = $actor?->id;
 
-        return Contact::query()->create($attributes);
+        $contact = Contact::query()->create($attributes);
+        $this->assignmentTasks()->sync($contact->fresh(['assignedUser:id,name']) ?? $contact, null, $actor);
+
+        return $contact;
     }
 
     /**
@@ -322,7 +327,11 @@ final class ContactService
      */
     public function update(Contact $contact, array $data, ?User $actor = null): Contact
     {
+        $previousAssignedTo = $contact->assigned_to !== null ? (int) $contact->assigned_to : null;
         $attributes = $this->normalizeContactAttributes($data);
+        if (! array_key_exists('assigned_to', $data) && ! array_key_exists('assignedTo', $data)) {
+            $attributes['assigned_to'] = $previousAssignedTo;
+        }
         $attributes = array_merge($attributes, $this->categoryAttribute((int) $contact->tenant_id, $data));
         $viewOnly = $this->optionalViewOnly($data);
 
@@ -344,7 +353,10 @@ final class ContactService
         );
         $contact->update($attributes);
 
-        return $contact->fresh(['assignedUser:id,name,email', 'category:id,name']);
+        $fresh = $contact->fresh(['assignedUser:id,name,email', 'category:id,name']);
+        $this->assignmentTasks()->sync($fresh ?? $contact, $previousAssignedTo, $actor);
+
+        return $fresh ?? $contact;
     }
 
     public function delete(Contact $contact): void
@@ -353,6 +365,8 @@ final class ContactService
             ->where('tenant_id', $contact->tenant_id)
             ->where('contact_id', (string) $contact->id)
             ->delete();
+
+        $this->assignmentTasks()->deleteForContact($contact);
 
         $contact->delete();
     }
@@ -564,8 +578,11 @@ final class ContactService
             });
         }
 
-        if (! empty($filters['assigned_to'])) {
-            $query->where('assigned_to', (int) $filters['assigned_to']);
+        $assignedTo = trim((string) ($filters['assigned_to'] ?? ''));
+        if ($assignedTo === 'unassigned') {
+            $query->whereNull('assigned_to');
+        } elseif ($assignedTo !== '') {
+            $query->where('assigned_to', (int) $assignedTo);
         }
 
         $assigneeName = trim((string) ($filters['assigned_to_name'] ?? ''));
@@ -793,5 +810,10 @@ final class ContactService
                 'assigned_to' => ['Assigned to must be a user in this company.'],
             ]);
         }
+    }
+
+    private function assignmentTasks(): ContactAssignmentTaskService
+    {
+        return app(ContactAssignmentTaskService::class);
     }
 }

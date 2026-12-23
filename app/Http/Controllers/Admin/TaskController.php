@@ -202,10 +202,13 @@ class TaskController extends Controller
     {
         /** @var User $user */
         $user = Auth::user();
+        if ($task->is_assignment && ! $request->filled('due_at')) {
+            $request->merge(['due_at' => null]);
+        }
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'body' => ['nullable', 'string'],
-            'due_at' => ['required', 'date'],
+            'due_at' => [$task->is_assignment ? 'nullable' : 'required', 'date'],
             'contact_id' => ['nullable', 'string', 'max:191'],
             'contact_name' => ['nullable', 'string', 'max:255'],
             'assignee_ids' => ['nullable', 'array'],

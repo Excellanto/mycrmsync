@@ -8,6 +8,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Contacts\ContactCategoryService;
 use App\Services\Contacts\ContactService;
+use App\Services\Tasks\ContactAssignmentTaskService;
 use Illuminate\Support\Collection;
 
 final class MyCrmSyncCrmApiClient
@@ -95,6 +96,7 @@ final class MyCrmSyncCrmApiClient
     public function updateContact(Tenant $tenant, string $contactId, array $body, ?User $actor = null): array
     {
         $contact = $this->contacts->findForTenant($tenant->id, $contactId);
+        $this->assertCanMutate($actor, $contact, 'update');
         $updated = $this->contacts->update($contact, $body, $actor);
 
         return [[
@@ -107,9 +109,10 @@ final class MyCrmSyncCrmApiClient
     /**
      * @return array{0: array{success: bool, status: bool, message: string, contactId: string}, 1: int}
      */
-    public function deleteContact(Tenant $tenant, string $contactId): array
+    public function deleteContact(Tenant $tenant, string $contactId, ?User $actor = null): array
     {
         $contact = $this->contacts->findForTenant($tenant->id, $contactId);
+        $this->assertCanMutate($actor, $contact, 'delete');
         $this->contacts->delete($contact);
 
         return [[
@@ -124,9 +127,10 @@ final class MyCrmSyncCrmApiClient
      * @param  array<string, mixed>  $body
      * @return array{0: array{tags: list<string>, message: string, status: bool}, 1: int}
      */
-    public function addContactTags(Tenant $tenant, string $contactId, array $body): array
+    public function addContactTags(Tenant $tenant, string $contactId, array $body, ?User $actor = null): array
     {
         $contact = $this->contacts->findForTenant($tenant->id, $contactId);
+        $this->assertCanMutate($actor, $contact, 'update');
         $tags = is_array($body['tags'] ?? null) ? $body['tags'] : [];
         $updated = $this->contacts->syncTags($contact, $tags);
 
@@ -145,8 +149,11 @@ final class MyCrmSyncCrmApiClient
     {
         $contact = $this->contacts->findForTenant($tenant->id, $contactId);
         $notes = $this->contacts->listNotes($contact);
+        $payload = $this->notesEnvelope($notes, $defaults);
+        $payload['tasks'] = app(ContactAssignmentTaskService::class)
+            ->payloadsForContact($contact);
 
-        return [$this->notesEnvelope($notes, $defaults), 200];
+        return [$payload, 200];
     }
 
     /**
@@ -285,5 +292,10 @@ final class MyCrmSyncCrmApiClient
             'dateAdded' => $note->created_at?->toIso8601String() ?? '',
             'dateUpdated' => $note->updated_at?->toIso8601String() ?? '',
         ];
+    }
+
+    private function assertCanMutate(?User $actor, Contact $contact, string $ability): void
+    {
+        abort_unless($actor instanceof User && $actor->can($ability, $contact), 403);
     }
 }

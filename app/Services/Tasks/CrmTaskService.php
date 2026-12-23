@@ -10,6 +10,7 @@ use App\Models\ContactReminder;
 use App\Models\CrmTask;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\ApplicationCache;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,6 +57,7 @@ final class CrmTaskService
         $query = CrmTask::query()
             ->with(['user:id,name', 'assignees:id,name'])
             ->where('tenant_id', $tenantId)
+            ->orderByRaw('due_at is null')
             ->orderBy('due_at');
 
         $this->restrictToVisibleTasks($query, $user);
@@ -138,7 +140,9 @@ final class CrmTaskService
         $task->fill([
             'title' => trim((string) ($data['title'] ?? $task->title)),
             'body' => array_key_exists('body', $data) ? $this->blankToNull($data['body']) : $task->body,
-            'due_at' => isset($data['due_at']) ? Carbon::parse($data['due_at']) : $task->due_at,
+            'due_at' => array_key_exists('due_at', $data)
+                ? (filled($data['due_at']) ? Carbon::parse($data['due_at']) : null)
+                : $task->due_at,
             'contact_id' => array_key_exists('contact_id', $data) ? $this->blankToNull($data['contact_id']) : $task->contact_id,
             'contact_name' => array_key_exists('contact_name', $data) ? trim((string) $data['contact_name']) : $task->contact_name,
         ])->save();
@@ -465,6 +469,7 @@ final class CrmTaskService
             'due_at' => $task->due_at?->toIso8601String() ?? '',
             'status' => (string) $task->status,
             'is_reminder' => (bool) $task->is_reminder,
+            'is_assignment' => (bool) $task->is_assignment,
             'contact_id' => $task->contact_id !== null ? (string) $task->contact_id : null,
             'contact_name' => (string) $task->contact_name,
             'contact_note_id' => $task->contact_note_id !== null ? (string) $task->contact_note_id : null,
@@ -483,7 +488,7 @@ final class CrmTaskService
 
     private function restrictToVisibleTasks(\Illuminate\Database\Eloquent\Builder $query, User $user): void
     {
-        if ($user->isMaster()) {
+        if ($user->isMaster() || $user->isTenantAdmin()) {
             return;
         }
 
@@ -499,6 +504,10 @@ final class CrmTaskService
     {
         if ((int) $task->tenant_id !== (int) $user->tenant_id) {
             return false;
+        }
+
+        if ($user->isTenantAdmin()) {
+            return true;
         }
 
         $task->loadMissing('assignees:id');
@@ -521,6 +530,7 @@ final class CrmTaskService
 
         if ($ids === []) {
             $task->assignees()->detach();
+            ApplicationCache::forgetDashboardForTenant((int) $tenant->id);
 
             return;
         }
@@ -539,6 +549,7 @@ final class CrmTaskService
         }
 
         $task->assignees()->sync($valid);
+        ApplicationCache::forgetDashboardForTenant((int) $tenant->id);
     }
 
     private function syncReminderStatus(CrmTask $task, string $status): void

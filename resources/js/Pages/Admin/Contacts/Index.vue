@@ -82,7 +82,8 @@
 						class="w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500"
 					>
 						<option value="">All users</option>
-						<option v-for="user in users" :key="user.id" :value="user.id">
+						<option value="unassigned">Unassigned</option>
+						<option v-for="user in users" :key="user.id" :value="String(user.id)">
 							{{ user.name }}
 						</option>
 					</select>
@@ -247,7 +248,7 @@
 					<template #body="{ data }">
 						<div class="flex items-center gap-2" @click.stop>
 							<button
-								v-if="canUpdate"
+								v-if="data.canUpdate"
 								type="button"
 								class="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-primary-600"
 								title="Edit contact"
@@ -268,7 +269,7 @@
 								</svg>
 							</button>
 							<button
-								v-if="canDelete"
+								v-if="data.canDelete"
 								type="button"
 								class="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-red-600"
 								title="Delete contact"
@@ -389,8 +390,58 @@
 					</p>
 				</div>
 				<div>
-					<label class="mb-1 block text-sm font-medium text-gray-700">Tags (comma-separated)</label>
-					<PInputText v-model="contactForm.tagsInput" class="w-full" placeholder="lead, vip" />
+					<label class="mb-1 block text-sm font-medium text-gray-700">Tags</label>
+					<PMultiSelect
+						v-model="contactForm.tags"
+						:options="contactTagOptions"
+						option-label="name"
+						option-value="name"
+						placeholder="Select tags"
+						filter
+						filter-placeholder="Search tags"
+						display="chip"
+						:show-toggle-all="false"
+						append-to="body"
+						class="w-full"
+						@filter="onContactTagFilter"
+						@hide="tagFilterQuery = ''"
+					>
+						<template #chip="{ value, removeCallback }">
+							<span class="inline-flex max-w-full items-center gap-1">
+								<TagChip :label="value" :color="tagColorByName[value]" />
+								<button
+									type="button"
+									class="rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+									:aria-label="`Remove ${value}`"
+									@click.stop="removeCallback($event)"
+								>
+									<svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+									</svg>
+								</button>
+							</span>
+						</template>
+						<template #option="{ option }">
+							<TagChip :label="option.name" :color="option.color" />
+						</template>
+						<template #emptyfilter>
+							<span class="text-sm text-gray-500">No matching tags</span>
+						</template>
+						<template #footer>
+							<div v-if="canAddTypedTag" class="border-t border-gray-200 p-2">
+								<button
+									type="button"
+									class="w-full rounded-lg px-3 py-2 text-left text-sm text-primary-700 hover:bg-primary-50"
+									@click="addTypedContactTag"
+								>
+									Add “{{ tagFilterQuery }}”
+								</button>
+							</div>
+						</template>
+					</PMultiSelect>
+					<p v-if="formError('tags')" class="mt-1 text-sm text-red-600">
+						{{ formError('tags') }}
+					</p>
 				</div>
 				<div class="flex justify-end gap-2 pt-2">
 					<button type="button" class="rounded-lg bg-gray-200 px-4 py-2 text-sm" @click="contactModalVisible = false">
@@ -612,7 +663,22 @@
 				<div v-if="notesLoading" class="text-sm text-gray-500">Loading notes...</div>
 				<div v-else-if="notesError" class="text-sm text-red-600">{{ notesError }}</div>
 				<div v-else class="space-y-3">
-					<div v-if="notes.length === 0 && contactMedia.length === 0" class="text-sm text-gray-500">No notes yet.</div>
+					<div v-if="notes.length === 0 && contactMedia.length === 0 && contactTasks.length === 0" class="text-sm text-gray-500">No notes yet.</div>
+
+					<div
+						v-for="task in contactTasks"
+						:key="task.id"
+						class="rounded-lg border border-slate-200 bg-slate-50 p-3"
+					>
+						<div class="mb-1 flex items-start justify-between gap-2">
+							<span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Task</span>
+							<span class="text-xs text-gray-500">{{ taskStatusLabel(task.status) }}</span>
+						</div>
+						<div class="text-sm font-medium text-gray-900">{{ task.title }}</div>
+						<p class="mt-2 text-xs text-gray-500">
+							Assigned to {{ (task.assignee_names || []).join(', ') || task.user_name || '—' }}
+						</p>
+					</div>
 
 					<div
 						v-if="contactMedia.length"
@@ -657,7 +723,7 @@
 							<div class="text-xs text-gray-500">
 								{{ note.user_name }} · {{ formatDate(note.dateAdded) }}
 							</div>
-							<div v-if="canUpdate" class="flex gap-1">
+							<div v-if="canManageNote(note)" class="flex gap-1">
 								<button type="button" class="text-xs text-primary-600 hover:underline" @click="startEditNote(note)">
 									Edit
 								</button>
@@ -721,7 +787,7 @@
 					</div>
 				</div>
 
-				<div v-if="canUpdate" class="border-t border-gray-200 pt-4">
+				<div v-if="canAddNotes" class="border-t border-gray-200 pt-4">
 					<label class="mb-1 block text-sm font-medium text-gray-700">Add note</label>
 					<textarea v-model="newNoteBody" rows="4" class="mb-2 w-full rounded-lg border-gray-300 text-sm" placeholder="Write a note..." />
 					<label class="mb-2 flex items-center gap-2 text-sm text-gray-700">
@@ -768,9 +834,19 @@ const props = defineProps({
 	categories: { type: Array, default: () => [] },
 	canCreate: Boolean,
 	canImport: Boolean,
-	canUpdate: Boolean,
-	canDelete: Boolean,
+	canAddNotes: Boolean,
 });
+
+const currentUserId = computed(() => Number(page.props.auth?.user?.id || 0));
+const canManageAllNotes = computed(() => page.props.auth?.access_rules?.['notes.manage_all'] === true);
+
+function canManageNote(note) {
+	if (canManageAllNotes.value) {
+		return true;
+	}
+
+	return Number(note?.user_id || 0) === currentUserId.value && currentUserId.value > 0;
+}
 
 function selectedTagFilter(value) {
 	if (Array.isArray(value)) {
@@ -861,7 +937,7 @@ const initialSortBy = normalizeSortBy(props.filters?.sort_by);
 const filters = reactive({
 	tenant_id: props.filters?.tenant_id || '',
 	search: props.filters?.search || '',
-	assigned_to: props.filters?.assigned_to || '',
+	assigned_to: props.filters?.assigned_to != null && props.filters?.assigned_to !== '' ? String(props.filters.assigned_to) : '',
 	tag: selectedTagFilter(props.filters?.tag),
 	category_id: props.filters?.category_id ? String(props.filters.category_id) : '',
 	sort_by: initialSortBy,
@@ -1009,8 +1085,62 @@ const contactForm = useForm({
 	assigned_to: '',
 	view_only: false,
 	contact_category_id: '',
-	tagsInput: '',
+	tags: [],
 });
+
+const extraTagNames = ref([]);
+const tagFilterQuery = ref('');
+
+const contactTagOptions = computed(() => {
+	const options = new Map();
+
+	for (const tag of props.tags || []) {
+		const name = String(tag?.name || '').trim();
+		if (name) {
+			options.set(name, { name, color: tag.color || '' });
+		}
+	}
+
+	for (const name of extraTagNames.value) {
+		const label = String(name || '').trim();
+		if (label && !options.has(label)) {
+			options.set(label, { name: label, color: '' });
+		}
+	}
+
+	for (const name of contactForm.tags || []) {
+		const label = String(name || '').trim();
+		if (label && !options.has(label)) {
+			options.set(label, { name: label, color: tagColorByName.value[label] || '' });
+		}
+	}
+
+	return [...options.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+});
+
+const canAddTypedTag = computed(() => {
+	const name = tagFilterQuery.value.trim();
+	if (!name) {
+		return false;
+	}
+
+	return !contactTagOptions.value.some((tag) => tag.name.toLowerCase() === name.toLowerCase());
+});
+
+function onContactTagFilter(event) {
+	tagFilterQuery.value = String(event?.value || '').trim();
+}
+
+function addTypedContactTag() {
+	const name = tagFilterQuery.value.trim();
+	if (!name || !canAddTypedTag.value) {
+		return;
+	}
+
+	extraTagNames.value = [...extraTagNames.value, name];
+	contactForm.tags = [...(contactForm.tags || []), name];
+	tagFilterQuery.value = '';
+}
 
 watch(
 	() => contactForm.assigned_to,
@@ -1044,7 +1174,9 @@ function emptyContactForm() {
 	contactForm.assigned_to = '';
 	contactForm.view_only = false;
 	contactForm.contact_category_id = '';
-	contactForm.tagsInput = '';
+	contactForm.tags = [];
+	extraTagNames.value = [];
+	tagFilterQuery.value = '';
 }
 
 function openCreateModal() {
@@ -1055,6 +1187,10 @@ function openCreateModal() {
 }
 
 function openEditModal(contact) {
+	if (!contact?.canUpdate) {
+		return;
+	}
+
 	contactModalMode.value = 'edit';
 	editingContactId.value = contact.id;
 	contactForm.first_name = contact.firstName || '';
@@ -1071,15 +1207,14 @@ function openEditModal(contact) {
 	contactForm.assigned_to = contact.assignedTo ? String(contact.assignedTo) : '';
 	contactForm.view_only = Boolean(contact.viewOnly);
 	contactForm.contact_category_id = contact.categoryId ? String(contact.categoryId) : '';
-	contactForm.tagsInput = (contact.tags || []).join(', ');
+	contactForm.tags = [...(contact.tags || [])].map((tag) => String(tag).trim()).filter(Boolean);
+	extraTagNames.value = [];
+	tagFilterQuery.value = '';
 	contactModalVisible.value = true;
 }
 
 function contactPayloadFromForm() {
-	const tags = contactForm.tagsInput
-		.split(',')
-		.map((tag) => tag.trim())
-		.filter(Boolean);
+	const tags = (contactForm.tags || []).map((tag) => String(tag).trim()).filter(Boolean);
 
 	return {
 		first_name: contactForm.first_name,
@@ -1123,6 +1258,10 @@ function submitContactForm() {
 }
 
 function confirmDelete(contact) {
+	if (!contact?.canDelete) {
+		return;
+	}
+
 	if (!window.confirm(`Delete contact "${contact.name || contact.email || contact.id}"?`)) {
 		return;
 	}
@@ -1136,6 +1275,7 @@ function confirmDelete(contact) {
 const notesDrawerVisible = ref(false);
 const activeContact = ref(null);
 const notes = ref([]);
+const contactTasks = ref([]);
 const contactMedia = ref([]);
 const notesLoading = ref(false);
 const notesError = ref('');
@@ -1188,6 +1328,7 @@ async function openNotesDrawer(contact) {
 	activeContact.value = contact;
 	notesDrawerVisible.value = true;
 	notes.value = [];
+	contactTasks.value = [];
 	contactMedia.value = [];
 	notesError.value = '';
 	newNoteBody.value = '';
@@ -1210,6 +1351,7 @@ async function loadNotes() {
 	try {
 		const { data } = await axios.get(route('admin.contacts.notes.index', activeContact.value.id));
 		notes.value = Array.isArray(data.notes) ? data.notes : [];
+		contactTasks.value = Array.isArray(data.tasks) ? data.tasks : [];
 		contactMedia.value = Array.isArray(data.media) ? data.media : [];
 		if (data.contact) {
 			activeContact.value = data.contact;
@@ -1219,6 +1361,13 @@ async function loadNotes() {
 	} finally {
 		notesLoading.value = false;
 	}
+}
+
+function taskStatusLabel(status) {
+	if (status === 'in_progress') return 'In progress';
+	if (status === 'completed') return 'Completed';
+	if (status === 'cancelled') return 'Cancelled';
+	return 'Open';
 }
 
 function attachmentUrl(att) {

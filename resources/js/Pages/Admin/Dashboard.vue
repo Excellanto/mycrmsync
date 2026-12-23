@@ -1,30 +1,37 @@
 <template>
 	<div>
-		<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-			<div>
-				<h1 class="text-xl font-semibold text-gray-900">Dashboard</h1>
-				<p class="text-sm text-gray-500">{{ analytics.period_label }}</p>
-			</div>
-			<div class="flex rounded-lg border border-gray-200 bg-white p-1 shadow-sm">
-				<button
-					v-for="option in periodOptions"
-					:key="option.value"
-					type="button"
-					class="rounded-md px-3 py-1.5 text-sm font-medium transition"
-					:class="period === option.value ? 'bg-primary-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
-					@click="changePeriod(option.value)"
-				>
-					{{ option.label }}
-				</button>
-			</div>
+		<div class="mb-6">
+			<h1 class="text-xl font-semibold text-gray-900">Dashboard</h1>
 		</div>
 
 		<!-- Master admin -->
 		<template v-if="isMaster && analytics.scope === 'master'">
-			<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+			<div class="grid gap-4 md:grid-cols-3">
 				<StatCard label="Active tenants" :value="analytics.summary.tenants_active" icon="pi pi-building" tone="success" />
 				<StatCard label="Suspended tenants" :value="analytics.summary.tenants_suspended" icon="pi pi-pause-circle" tone="danger" />
 				<StatCard label="Total users" :value="analytics.summary.total_users" icon="pi pi-users" tone="info" />
+			</div>
+
+			<div class="mt-6 mb-4 flex flex-wrap items-center justify-between gap-4">
+				<div>
+					<h2 class="text-lg font-semibold text-gray-900">Calls</h2>
+					<p class="text-sm text-gray-500">{{ analytics.period_label }}</p>
+				</div>
+				<div class="flex rounded-lg border border-gray-200 bg-white p-1 shadow-sm">
+					<button
+						v-for="option in periodOptions"
+						:key="option.value"
+						type="button"
+						class="rounded-md px-3 py-1.5 text-sm font-medium transition"
+						:class="period === option.value ? 'bg-primary-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
+						@click="changePeriod(option.value)"
+					>
+						{{ option.label }}
+					</button>
+				</div>
+			</div>
+
+			<div class="grid gap-4 md:grid-cols-2">
 				<StatCard label="Calls" :value="formatNumber(analytics.summary.total_calls)" icon="pi pi-phone" tone="primary" />
 				<StatCard label="Recordings" :value="formatNumber(analytics.summary.total_recordings)" icon="pi pi-volume-up" tone="purple" />
 			</div>
@@ -78,7 +85,7 @@
 				</div>
 			</DashboardSection>
 
-			<DashboardSection class="mt-4" title="Tenant scorecard">
+			<DashboardSection class="mt-4" title="Tenant scorecard" :description="`Calls and recordings ${analytics.period_label.toLowerCase()}`">
 				<div class="overflow-x-auto">
 					<PDataTable :value="analytics.tenant_scorecard" data-key="tenant_id" striped-rows size="small">
 						<PColumn header="Company" field="company_name" />
@@ -140,15 +147,15 @@
 
 		<!-- Tenant admin -->
 		<template v-else-if="analytics.scope === 'tenant'">
-			<div v-if="analytics.integration" class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
-				<span class="text-sm text-gray-600">CRM integration</span>
-				<Badge color="blue">{{ analytics.integration.label }}</Badge>
-				<Badge :color="analytics.integration.status ? 'green' : 'yellow'">
-					{{ analytics.integration.status ? 'Connected' : 'Needs attention' }}
-				</Badge>
-			</div>
+			<WorkStatsSection
+				:work="analytics.work"
+				:period-label="analytics.period_label"
+				:current-user-id="currentUserId"
+				:can-view-contacts="canViewContacts"
+				:can-view-tasks="canViewTasks"
+			/>
 
-			<DashboardSection class="mb-4" title="Reminders">
+			<DashboardSection id="dashboard-reminders" class="mb-4" title="Reminders">
 				<p v-if="reminderError" class="mb-3 text-sm text-red-600">{{ reminderError }}</p>
 				<p v-if="!reminderRows.length" class="text-sm text-gray-500">No reminders due.</p>
 				<div v-else class="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
@@ -220,27 +227,29 @@
 				</div>
 			</DashboardSection>
 
+			<div class="mb-4 flex flex-wrap items-center justify-between gap-4">
+				<div>
+					<h2 class="text-lg font-semibold text-gray-900">Calls</h2>
+					<p class="text-sm text-gray-500">{{ analytics.period_label }}</p>
+				</div>
+				<div class="flex rounded-lg border border-gray-200 bg-white p-1 shadow-sm">
+					<button
+						v-for="option in periodOptions"
+						:key="option.value"
+						type="button"
+						class="rounded-md px-3 py-1.5 text-sm font-medium transition"
+						:class="period === option.value ? 'bg-primary-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
+						@click="changePeriod(option.value)"
+					>
+						{{ option.label }}
+					</button>
+				</div>
+			</div>
+
 			<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
 				<StatCard label="Calls" :value="formatNumber(analytics.summary.total_calls)" icon="pi pi-phone" tone="primary" />
 				<StatCard label="Recordings" :value="formatNumber(analytics.recordings.total)" icon="pi pi-volume-up" tone="purple" />
 				<StatCard label="Avg call duration" :value="formatDuration(analytics.summary.avg_duration_sec)" icon="pi pi-clock" tone="info" />
-				<StatCard
-					v-if="analytics.integration?.is_mycrmsync && analytics.contacts"
-					label="Contacts"
-					:value="formatNumber(analytics.contacts.total)"
-					icon="pi pi-address-book"
-					tone="info"
-				/>
-				<StatCard
-					v-else
-					label="Recording coverage"
-					:value="formatPercent(analytics.recordings.coverage_pct)"
-					icon="pi pi-chart-pie"
-					tone="info"
-				/>
-			</div>
-
-			<div class="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
 				<StatCard
 					label="Recording coverage"
 					:value="formatPercent(analytics.recordings.coverage_pct)"
@@ -248,6 +257,9 @@
 					icon="pi pi-chart-pie"
 					tone="info"
 				/>
+			</div>
+
+			<div class="mt-4 grid gap-4 md:grid-cols-3">
 				<StatCard label="Calls linked to contacts" :value="formatNumber(analytics.summary.calls_linked_to_contacts)" icon="pi pi-link" tone="success" />
 				<StatCard label="Unmatched calls" :value="formatNumber(analytics.summary.calls_unmatched)" icon="pi pi-question-circle" tone="warning" />
 				<StatCard
@@ -272,12 +284,15 @@
 					<KeyValueList
 						:items="analytics.top_users.map((u) => ({ label: u.name, count: u.count }))"
 						empty-text="No calls in this period."
+						show-initials
 					/>
 				</DashboardSection>
 				<DashboardSection title="Top phone numbers">
 					<KeyValueList
 						:items="analytics.top_numbers.map((n) => ({ label: n.phone, count: n.count }))"
 						empty-text="No phone data in this period."
+						show-rank
+						tone="info"
 					/>
 				</DashboardSection>
 			</div>
@@ -321,39 +336,79 @@
 				</DashboardSection>
 			</div>
 
-			<DashboardSection v-if="analytics.contacts" class="mt-4" title="SalesCaller contacts">
-				<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-					<StatCard label="Total contacts" :value="formatNumber(analytics.contacts.total)" icon="pi pi-address-book" tone="info" />
-					<StatCard label="New in period" :value="formatNumber(analytics.contacts.new_in_period)" icon="pi pi-user-plus" tone="success" />
-					<StatCard label="With notes" :value="formatNumber(analytics.contacts.with_notes)" icon="pi pi-file-edit" tone="primary" />
-					<StatCard label="Calls linked to contacts" :value="formatNumber(analytics.contacts.calls_linked)" icon="pi pi-link" tone="success" />
-				</div>
-				<div class="mt-4 grid gap-4 lg:grid-cols-2">
-					<div>
-						<h4 class="mb-2 text-sm font-medium text-gray-700">By source</h4>
-						<KeyValueList :items="objectToItems(analytics.contacts.by_source)" />
-					</div>
-					<div>
-						<h4 class="mb-2 text-sm font-medium text-gray-700">By type</h4>
-						<KeyValueList :items="objectToItems(analytics.contacts.by_type)" />
-					</div>
-					<div>
-						<h4 class="mb-2 text-sm font-medium text-gray-700">By assigned user</h4>
-						<KeyValueList :items="objectToItems(analytics.contacts.by_assigned)" />
-					</div>
-					<div>
-						<h4 class="mb-2 text-sm font-medium text-gray-700">Top tags</h4>
-						<KeyValueList
-							:items="analytics.contacts.top_tags.map((t) => ({ label: t.tag, count: t.count }))"
-							empty-text="No tags yet."
-						/>
-					</div>
-				</div>
-				<div class="mt-4 grid gap-4 md:grid-cols-2">
-					<StatCard label="Contacts without notes" :value="formatNumber(analytics.contacts.without_notes)" icon="pi pi-file" tone="neutral" />
+			<DashboardSection
+				v-if="analytics.contacts && analytics.work?.viewer !== 'tenant_user'"
+				class="mt-4"
+				title="SalesCaller contacts"
+				description="How contacts are assigned, tagged, and followed up."
+			>
+				<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 					<StatCard
-						label="Contacts with recordings"
-						:value="formatNumber(analytics.contacts.contacts_with_recordings)"
+						label="Total contacts"
+						:value="formatNumber(analytics.contacts.total)"
+						icon="pi pi-address-book"
+						tone="info"
+						hint="In this workspace"
+					/>
+					<StatCard
+						label="New in period"
+						:value="formatNumber(analytics.contacts.new_in_period)"
+						icon="pi pi-user-plus"
+						tone="success"
+						:hint="analytics.period_label"
+					/>
+					<StatCard
+						label="With notes"
+						:value="formatNumber(analytics.contacts.with_notes)"
+						icon="pi pi-file-edit"
+						tone="primary"
+						:hint="`${contactShare(analytics.contacts.with_notes)} of contacts`"
+					/>
+					<StatCard
+						label="Linked calls"
+						:value="formatNumber(analytics.contacts.calls_linked)"
+						icon="pi pi-link"
+						tone="success"
+						hint="Matched this period"
+					/>
+				</div>
+				<div class="mt-5 grid gap-4 lg:grid-cols-2">
+					<BreakdownPanel title="By assigned user" subtitle="Who owns the contact" icon="pi pi-users">
+						<KeyValueList
+							:items="assignedContactItems(analytics.contacts.by_assigned)"
+							:total="analytics.contacts.total"
+							percent-mode="of-total"
+							empty-text="No assignment data yet."
+							show-initials
+							tone="success"
+						/>
+					</BreakdownPanel>
+					<BreakdownPanel title="Top tags" subtitle="Most used labels on contacts" icon="pi pi-bookmark">
+						<KeyValueList
+							:items="tagContactItems(analytics.contacts.top_tags)"
+							:total="analytics.contacts.total"
+							percent-mode="of-total"
+							empty-text="No tags yet."
+							show-rank
+							tone="purple"
+						/>
+					</BreakdownPanel>
+				</div>
+				<div class="mt-5 grid gap-4 md:grid-cols-2">
+					<CoverageCard
+						label="Notes coverage"
+						hint="At least one note"
+						:value="analytics.contacts.with_notes"
+						:total="analytics.contacts.total"
+						:detail="`${formatNumber(analytics.contacts.without_notes)} still have no notes`"
+						icon="pi pi-file-edit"
+						tone="primary"
+					/>
+					<CoverageCard
+						label="Recording coverage"
+						hint="Recording in this period"
+						:value="analytics.contacts.contacts_with_recordings"
+						:total="analytics.contacts.total"
 						icon="pi pi-microphone"
 						tone="purple"
 					/>
@@ -365,18 +420,23 @@
 
 <script setup>
 import Badge from '@/Components/Badge.vue';
+import BreakdownPanel from '@/Components/Dashboard/BreakdownPanel.vue';
+import CoverageCard from '@/Components/Dashboard/CoverageCard.vue';
 import DashboardSection from '@/Components/Dashboard/DashboardSection.vue';
 import DirectionBreakdown from '@/Components/Dashboard/DirectionBreakdown.vue';
 import KeyValueList from '@/Components/Dashboard/KeyValueList.vue';
 import SentimentBreakdown from '@/Components/Dashboard/SentimentBreakdown.vue';
 import SimpleBarChart from '@/Components/Dashboard/SimpleBarChart.vue';
 import StatCard from '@/Components/Dashboard/StatCard.vue';
+import WorkStatsSection from '@/Components/Dashboard/WorkStatsSection.vue';
 import { axios } from '@/bootstrap';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
 const page = usePage();
 const isMaster = computed(() => page.props.auth?.user?.is_master || false);
+const canViewContacts = computed(() => Boolean(page.props.auth?.can?.contacts));
+const canViewTasks = computed(() => Boolean(page.props.auth?.permissions?.includes('tasks.view')));
 
 const props = defineProps({
 	analytics: Object,
@@ -528,8 +588,56 @@ function sentimentColor(value) {
 	return map[String(value).toLowerCase()] || 'yellow';
 }
 
-function objectToItems(obj) {
-	return Object.entries(obj || {}).map(([label, count]) => ({ label, count }));
+function objectToItems(obj, formatLabel) {
+	return Object.entries(obj || {}).map(([label, count]) => ({
+		label: formatLabel ? formatLabel(label) : label,
+		count,
+	}));
+}
+
+function contactsFilterHref(params) {
+	if (!canViewContacts.value) return '';
+	return route('admin.contacts.index', params);
+}
+
+function assignedContactItems(byAssigned) {
+	if (Array.isArray(byAssigned)) {
+		return byAssigned.map((row) => {
+			const label = String(row.name || row.label || '');
+			const userId = row.user_id != null && row.user_id !== '' ? String(row.user_id) : '';
+
+			return {
+				label,
+				count: row.count,
+				key: userId || label,
+				href: userId
+					? contactsFilterHref({ assigned_to: userId })
+					: label === 'Unassigned'
+						? contactsFilterHref({ assigned_to: 'unassigned' })
+						: '',
+			};
+		});
+	}
+
+	return objectToItems(byAssigned).map((item) => ({
+		...item,
+		href: item.label === 'Unassigned' ? contactsFilterHref({ assigned_to: 'unassigned' }) : '',
+	}));
+}
+
+function tagContactItems(tags) {
+	return (tags || []).map((tag) => ({
+		label: tag.tag,
+		count: tag.count,
+		key: tag.tag,
+		href: tag.tag ? contactsFilterHref({ tag: tag.tag }) : '',
+	}));
+}
+
+function contactShare(count) {
+	const total = Number(props.analytics?.contacts?.total) || 0;
+	if (!total) return '0%';
+	return `${Math.round((Number(count) / total) * 100)}%`;
 }
 
 function crmBreakdownItems(rows) {

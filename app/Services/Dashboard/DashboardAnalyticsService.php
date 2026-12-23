@@ -18,6 +18,10 @@ final class DashboardAnalyticsService
 {
     private const PERIODS = ['7d', '30d', '90d'];
 
+    public function __construct(
+        private readonly DashboardWorkStatsService $workStats,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
@@ -43,9 +47,10 @@ final class DashboardAnalyticsService
 
         return ApplicationCache::rememberDashboardTenant(
             (int) $user->tenant_id,
+            (int) $user->id,
             $period,
             fn (): array => $this->tenantAnalytics(
-                (int) $user->tenant_id,
+                $user,
                 $period,
                 ...$this->periodBounds($period),
             ),
@@ -72,8 +77,9 @@ final class DashboardAnalyticsService
     /**
      * @return array<string, mixed>
      */
-    private function tenantAnalytics(int $tenantId, string $period, Carbon $start, Carbon $end): array
+    private function tenantAnalytics(User $user, string $period, Carbon $start, Carbon $end): array
     {
+        $tenantId = (int) $user->tenant_id;
         $tenant = Tenant::query()->find($tenantId);
         $crmSlug = $tenant ? CrmApiClientResolver::slugForTenant($tenant) : '';
         $isMyCrmSync = $tenant && CrmApiClientResolver::isMyCrmSyncTenant($tenant);
@@ -176,6 +182,7 @@ final class DashboardAnalyticsService
                 'is_mycrmsync' => $isMyCrmSync,
             ],
             'contacts' => $contacts,
+            'work' => $this->workStats->build($user, $start, $end, $isMyCrmSync),
         ];
     }
 
@@ -278,6 +285,7 @@ final class DashboardAnalyticsService
             'recent_recordings' => [],
             'integration' => null,
             'contacts' => null,
+            'work' => null,
         ];
     }
 
@@ -518,13 +526,18 @@ final class DashboardAnalyticsService
             ? collect()
             : User::query()->whereIn('id', $assignedUserIds)->pluck('name', 'id');
 
-        $byAssigned = $assignedRows->mapWithKeys(function ($row) use ($assignedUserNames) {
-            $label = $row->assigned_to
-                ? ($assignedUserNames[$row->assigned_to] ?? 'Unknown')
+        $byAssigned = $assignedRows->map(function ($row) use ($assignedUserNames) {
+            $userId = $row->assigned_to ? (int) $row->assigned_to : null;
+            $label = $userId
+                ? ($assignedUserNames[$userId] ?? 'Unknown')
                 : 'Unassigned';
 
-            return [$label => (int) $row->count];
-        })->all();
+            return [
+                'name' => $label,
+                'user_id' => $userId,
+                'count' => (int) $row->count,
+            ];
+        })->values()->all();
 
         $callsLinked = (clone $callQuery)
             ->whereNotNull('contact_id')

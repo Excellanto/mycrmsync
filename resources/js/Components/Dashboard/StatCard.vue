@@ -1,17 +1,17 @@
 <template>
-	<div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-		<div class="flex items-start gap-4">
+	<div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+		<div class="flex items-start justify-between gap-3">
+			<div class="min-w-0">
+				<div class="text-sm font-medium leading-5 text-gray-500">{{ label }}</div>
+				<div class="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-gray-900">{{ value }}</div>
+				<div v-if="hint" class="mt-1 text-xs leading-4 text-gray-500">{{ hint }}</div>
+			</div>
 			<div
 				v-if="icon"
-				class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
+				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
 				:class="toneClasses.icon"
 			>
-				<i :class="[icon, 'text-lg']" aria-hidden="true" />
-			</div>
-			<div class="min-w-0 flex-1">
-				<div class="text-sm font-medium text-gray-500">{{ label }}</div>
-				<div class="mt-1 text-2xl font-semibold text-gray-900">{{ value }}</div>
-				<div v-if="hint" class="mt-1 text-xs text-gray-500">{{ hint }}</div>
+				<i :class="[icon, 'text-base']" aria-hidden="true" />
 			</div>
 		</div>
 	</div>

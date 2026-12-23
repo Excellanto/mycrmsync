@@ -39,6 +39,7 @@ class CrmTask extends Model
         'body',
         'due_at',
         'is_reminder',
+        'is_assignment',
         'status',
         'completed_at',
         'external_provider',
@@ -58,6 +59,7 @@ class CrmTask extends Model
         'due_at' => 'datetime',
         'completed_at' => 'datetime',
         'is_reminder' => 'boolean',
+        'is_assignment' => 'boolean',
         'voice_note_duration_sec' => 'integer',
     ];
 

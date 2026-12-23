@@ -281,7 +281,7 @@ final class GhlCompatController extends Controller
      */
     public function addContactTags(Request $request): JsonResponse
     {
-        ['tenant' => $tenant] = $this->resolveAuthenticatedContext($request);
+        ['user' => $user, 'tenant' => $tenant] = $this->resolveAuthenticatedContext($request);
 
         $data = $request->validate([
             'contactid' => ['required', 'string'],
@@ -300,7 +300,8 @@ final class GhlCompatController extends Controller
             return $this->proxyArray(fn () => $this->myCrmSync->addContactTags(
                 $tenant,
                 $contactId,
-                $this->bodyWithoutLocalContext($request, $tenant, except: ['contactid'])
+                $this->bodyWithoutLocalContext($request, $tenant, except: ['contactid']),
+                $user,
             ));
         }
 
@@ -453,7 +454,7 @@ final class GhlCompatController extends Controller
         }
 
         if (CrmApiClientResolver::isMyCrmSyncTenant($tenant)) {
-            return $this->proxyArray(fn () => $this->myCrmSync->deleteContact($tenant, $contactId));
+            return $this->proxyArray(fn () => $this->myCrmSync->deleteContact($tenant, $contactId, $user));
         }
 
         if ($this->isZohoTenant($tenant)) {

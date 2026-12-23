@@ -25,6 +25,7 @@ class Contact extends Model
         'type',
         'contact_category_id',
         'assigned_to',
+        'created_by',
         'view_only',
         'city',
         'state',
@@ -52,6 +53,25 @@ class Contact extends Model
     public function assignedUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * The creator and the current assignee may edit or delete this contact.
+     */
+    public function isCreatedOrAssignedTo(User $user): bool
+    {
+        $userId = (int) $user->id;
+
+        if ($this->created_by !== null && (int) $this->created_by === $userId) {
+            return true;
+        }
+
+        return $this->assigned_to !== null && (int) $this->assigned_to === $userId;
     }
 
     public function category(): BelongsTo

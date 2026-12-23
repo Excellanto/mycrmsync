@@ -14,6 +14,7 @@ use App\Services\Contacts\ContactCategoryService;
 use App\Services\Contacts\ContactImportService;
 use App\Services\Contacts\ContactReminderService;
 use App\Services\Contacts\ContactService;
+use App\Services\Tasks\ContactAssignmentTaskService;
 use App\Services\VoiceNote\VoiceNoteAttachmentSerializer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +33,7 @@ class ContactController extends Controller
         private ContactImportService $contactImport,
         private VoiceNoteAttachmentSerializer $voiceNoteAttachments,
         private ContactReminderService $reminders,
+        private ContactAssignmentTaskService $assignmentTasks,
         private MyCrmSyncContactMapper $mapper = new MyCrmSyncContactMapper,
     ) {}
 
@@ -70,8 +72,7 @@ class ContactController extends Controller
             'categories' => $this->categories->optionsForTenant($tenantId),
             'canCreate' => $user->can('create', Contact::class),
             'canImport' => $user->canImportContacts() && $user->can('create', Contact::class),
-            'canUpdate' => $user->can('contacts.update'),
-            'canDelete' => $user->canDeleteContacts(),
+            'canAddNotes' => $user->can('contacts.view'),
         ]);
     }
 
@@ -215,13 +216,14 @@ class ContactController extends Controller
                 $attachmentsByNoteId->get((string) $note->id, collect()),
                 $remindersByNote[(string) $note->id] ?? null,
             ))->values(),
+            'tasks' => $this->assignmentTasks->payloadsForContact($contact, $user),
             'media' => $this->voiceNoteAttachments->serializeMany($orphanMedia),
         ]);
     }
 
     public function storeNote(Request $request, Contact $contact): JsonResponse
     {
-        $this->authorize('update', $contact);
+        $this->authorize('view', $contact);
 
         $data = $request->validate([
             'body' => ['required', 'string'],
@@ -245,7 +247,7 @@ class ContactController extends Controller
 
     public function updateNote(Request $request, Contact $contact, ContactNote $note): JsonResponse
     {
-        $this->authorize('update', $contact);
+        $this->authorize('view', $contact);
         $this->authorize('manageNote', $note);
 
         if ((string) $note->contact_id !== (string) $contact->id) {
@@ -274,7 +276,7 @@ class ContactController extends Controller
 
     public function destroyNote(Contact $contact, ContactNote $note): JsonResponse
     {
-        $this->authorize('update', $contact);
+        $this->authorize('view', $contact);
         $this->authorize('manageNote', $note);
 
         if ((string) $note->contact_id !== (string) $contact->id) {
@@ -295,6 +297,11 @@ class ContactController extends Controller
         $payload = $this->mapper->mapContact($contact)->toArray();
         $payload['categoryId'] = $contact->contact_category_id !== null ? (string) $contact->contact_category_id : '';
         $payload['categoryName'] = trim((string) ($contact->category?->name ?? ''));
+
+        /** @var User|null $user */
+        $user = Auth::user();
+        $payload['canUpdate'] = $user instanceof User && $user->can('update', $contact);
+        $payload['canDelete'] = $user instanceof User && $user->can('delete', $contact);
 
         return $payload;
     }

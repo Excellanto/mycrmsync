@@ -2,9 +2,9 @@
 	<div>
 		<div class="mb-4 flex flex-wrap items-start justify-between gap-4">
 			<div>
-				<h1 class="text-xl font-semibold text-gray-900">My tasks</h1>
+				<h1 class="text-xl font-semibold text-gray-900">{{ isTenantAdmin ? 'Company tasks' : 'My tasks' }}</h1>
 				<p class="mt-1 max-w-2xl text-sm text-gray-500">
-					A task you add here is not a reminder. Reminders set on a contact note also show up in this list.
+					A task you add here is not a reminder. Reminders set on a contact note also show up in this list. Assigning a contact creates an open task for that user.
 				</p>
 			</div>
 			<div class="flex shrink-0 flex-wrap items-center gap-2">
@@ -235,6 +235,7 @@
 				<div>
 					<label class="mb-1 block text-sm font-medium text-gray-700">Due</label>
 					<input v-model="form.due_at" type="datetime-local" class="w-full rounded-lg border-gray-300 text-sm" />
+					<p v-if="editingAssignment" class="mt-1 text-xs text-gray-500">Assignment tasks can stay without a due date.</p>
 				</div>
 				<div>
 					<label class="mb-1 block text-sm font-medium text-gray-700">Status</label>
@@ -354,6 +355,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
 const page = usePage();
 const isMaster = computed(() => page.props.auth?.user?.is_master || false);
+const isTenantAdmin = computed(() => (page.props.auth?.user?.role_slugs || []).includes('tenant_admin'));
 
 const props = defineProps({
 	tasks: { type: Object, default: () => ({ data: [], links: [] }) },
@@ -425,6 +427,7 @@ const formOpen = ref(false);
 const saving = ref(false);
 const formError = ref('');
 const editingId = ref(null);
+const editingAssignment = ref(false);
 const busyId = ref(null);
 const contactQuery = ref('');
 const contactResults = ref([]);
@@ -537,6 +540,7 @@ function openCreate() {
 	}
 
 	editingId.value = null;
+	editingAssignment.value = false;
 	form.title = '';
 	form.body = '';
 	form.due_at = toDatetimeLocal(new Date());
@@ -554,6 +558,7 @@ function openCreate() {
 
 function openEdit(task) {
 	editingId.value = task.id;
+	editingAssignment.value = Boolean(task.is_assignment);
 	form.title = task.title;
 	form.body = task.body || '';
 	form.due_at = toDatetimeLocal(task.due_at);
@@ -611,7 +616,7 @@ async function saveTask() {
 		return;
 	}
 	const dueAt = fromDatetimeLocal(form.due_at);
-	if (!dueAt) {
+	if (!dueAt && !editingAssignment.value) {
 		formError.value = 'Pick a due date and time.';
 		return;
 	}
@@ -633,7 +638,11 @@ async function saveTask() {
 	const payload = new FormData();
 	payload.append('title', form.title.trim());
 	payload.append('body', form.body.trim());
-	payload.append('due_at', dueAt);
+	if (dueAt) {
+		payload.append('due_at', dueAt);
+	} else if (editingAssignment.value) {
+		payload.append('due_at', '');
+	}
 	payload.append('status', form.status || 'open');
 	payload.append('contact_id', form.contact_id || '');
 	payload.append('contact_name', form.contact_name || '');

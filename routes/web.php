@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccessRuleController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\ApiEndpointMapperController;
 use App\Http\Controllers\DashboardController;
@@ -9,7 +10,6 @@ use App\Http\Controllers\IntegrationSettingsController;
 use App\Http\Controllers\LanguageStringController;
 use App\Http\Controllers\PermissionController;
 use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\AccessRuleController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SiteSettingController;
 use App\Http\Controllers\UserController;
@@ -191,13 +191,13 @@ Route::prefix('admin')
             ->middleware('permission:contacts.view')
             ->name('contacts.notes.index');
         Route::post('/contacts/{contact}/notes', [\App\Http\Controllers\Admin\ContactController::class, 'storeNote'])
-            ->middleware('permission:contacts.update')
+            ->middleware('permission:contacts.view')
             ->name('contacts.notes.store');
         Route::put('/contacts/{contact}/notes/{note}', [\App\Http\Controllers\Admin\ContactController::class, 'updateNote'])
-            ->middleware('permission:contacts.update')
+            ->middleware('permission:contacts.view')
             ->name('contacts.notes.update');
         Route::delete('/contacts/{contact}/notes/{note}', [\App\Http\Controllers\Admin\ContactController::class, 'destroyNote'])
-            ->middleware('permission:contacts.update')
+            ->middleware('permission:contacts.view')
             ->name('contacts.notes.destroy');
 
         Route::get('/contact-categories', [\App\Http\Controllers\Admin\ContactCategoryController::class, 'index'])

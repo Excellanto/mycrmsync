@@ -100,10 +100,10 @@ final class ApplicationCache
      * @param  callable(): array<string, mixed>  $resolver
      * @return array<string, mixed>
      */
-    public static function rememberDashboardTenant(int $tenantId, string $period, callable $resolver): array
+    public static function rememberDashboardTenant(int $tenantId, int $userId, string $period, callable $resolver): array
     {
         return Cache::remember(
-            self::dashboardTenantKey($tenantId, $period),
+            self::dashboardTenantKey($tenantId, $userId, $period),
             self::TTL_DASHBOARD,
             $resolver,
         );
@@ -124,9 +124,12 @@ final class ApplicationCache
 
     public static function forgetDashboardForTenant(int $tenantId): void
     {
-        foreach (self::PERIODS as $period) {
-            Cache::forget(self::dashboardTenantKey($tenantId, $period));
+        $key = self::dashboardTenantVersionKey($tenantId);
+        if (! Cache::has($key)) {
+            Cache::put($key, 1, now()->addYear());
         }
+
+        Cache::increment($key);
     }
 
     public static function bumpDashboardMaster(): void
@@ -235,9 +238,16 @@ final class ApplicationCache
         return 'cache_version.user_auth';
     }
 
-    private static function dashboardTenantKey(int $tenantId, string $period): string
+    private static function dashboardTenantKey(int $tenantId, int $userId, string $period): string
     {
-        return "dashboard.analytics.tenant.{$tenantId}.{$period}";
+        $version = (int) Cache::get(self::dashboardTenantVersionKey($tenantId), 1);
+
+        return "dashboard.analytics.tenant.v{$version}.{$tenantId}.{$userId}.{$period}";
+    }
+
+    private static function dashboardTenantVersionKey(int $tenantId): string
+    {
+        return "cache_version.dashboard_tenant.{$tenantId}";
     }
 
     private static function dashboardMasterKey(int $userId, string $period): string
