@@ -4,6 +4,19 @@
 			<h1 class="text-xl font-semibold">Call Log Management</h1>
 		</div>
 
+		<div
+			v-if="page.props.flash?.success"
+			class="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+		>
+			{{ page.props.flash.success }}
+		</div>
+		<div
+			v-if="page.props.flash?.error"
+			class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+		>
+			{{ page.props.flash.error }}
+		</div>
+
 		<div class="mb-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
 			<div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
 				<div v-if="isMaster && tenants?.length">
@@ -103,8 +116,49 @@
 			</div>
 		</div>
 
+		<div
+			v-if="canBulkDelete"
+			class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm"
+		>
+			<p class="text-sm text-gray-600">
+				<span v-if="selectedIds.length">{{ selectedIds.length }} selected</span>
+				<span v-else>Select call logs to delete</span>
+			</p>
+			<button
+				type="button"
+				class="rounded-lg bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+				:disabled="selectedIds.length === 0 || bulkDeleting"
+				@click="confirmBulkDelete"
+			>
+				{{ bulkDeleting ? 'Deleting…' : 'Delete selected' }}
+			</button>
+		</div>
+
 		<div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
 			<PDataTable :value="logs.data" data-key="id" striped-rows table-style="min-width: 68rem">
+				<PColumn v-if="canBulkDelete" style="width: 48px">
+					<template #header>
+						<input
+							type="checkbox"
+							class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+							:checked="allPageSelected"
+							:indeterminate.prop="somePageSelected && !allPageSelected"
+							:disabled="!pageLogIds.length"
+							aria-label="Select all call logs on this page"
+							@change="toggleSelectAll"
+						/>
+					</template>
+					<template #body="{ data }">
+						<input
+							type="checkbox"
+							class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+							:checked="selectedIds.includes(data.id)"
+							:aria-label="`Select call log ${data.contact_name || data.phone_e164 || data.phone_raw || data.id}`"
+							@change="toggleSelect(data.id)"
+						/>
+					</template>
+				</PColumn>
+
 				<PColumn header="Started" style="width: 200px">
 					<template #body="{ data }">
 						<span class="text-sm font-medium">{{ formatStartedAt(data.started_at || data.created_at) }}</span>
@@ -330,6 +384,7 @@ const props = defineProps({
 	users: Array,
 	directions: Array,
 	canDelete: Boolean,
+	canBulkDelete: Boolean,
 });
 
 const filters = reactive({
@@ -354,6 +409,35 @@ const recordingsError = ref('');
 
 const noteModalVisible = ref(false);
 const noteModalCallLog = ref(null);
+
+const selectedIds = ref([]);
+const bulkDeleting = ref(false);
+
+const pageLogIds = computed(() => (props.logs?.data || []).map((log) => log.id));
+const allPageSelected = computed(
+	() => pageLogIds.value.length > 0 && pageLogIds.value.every((id) => selectedIds.value.includes(id))
+);
+const somePageSelected = computed(() => pageLogIds.value.some((id) => selectedIds.value.includes(id)));
+
+watch(
+	() => props.logs?.data,
+	() => {
+		selectedIds.value = selectedIds.value.filter((id) => pageLogIds.value.includes(id));
+	}
+);
+
+function toggleSelect(id) {
+	if (selectedIds.value.includes(id)) {
+		selectedIds.value = selectedIds.value.filter((selectedId) => selectedId !== id);
+		return;
+	}
+
+	selectedIds.value = [...selectedIds.value, id];
+}
+
+function toggleSelectAll(event) {
+	selectedIds.value = event.target.checked ? [...pageLogIds.value] : [];
+}
 
 function openNoteModal(callLog) {
 	noteModalCallLog.value = callLog;
@@ -415,6 +499,7 @@ function filterPayload() {
 }
 
 function applyFilters() {
+	selectedIds.value = [];
 	router.get('/admin/call-logs', filterPayload(), { preserveState: true, preserveScroll: true });
 }
 
@@ -440,6 +525,31 @@ function confirmDelete(callLog) {
 	router.delete(route('admin.call-logs.destroy', callLog.id), {
 		data: filterPayload(),
 		preserveScroll: true,
+	});
+}
+
+function confirmBulkDelete() {
+	if (!props.canBulkDelete || selectedIds.value.length === 0) {
+		return;
+	}
+
+	const count = selectedIds.value.length;
+	const label = count === 1 ? '1 call log' : `${count} call logs`;
+	if (!window.confirm(`Delete ${label}? This cannot be undone.`)) {
+		return;
+	}
+
+	bulkDeleting.value = true;
+	router.delete(route('admin.call-logs.bulk-destroy'), {
+		data: {
+			ids: selectedIds.value,
+			...filterPayload(),
+		},
+		preserveScroll: true,
+		onFinish: () => {
+			bulkDeleting.value = false;
+			selectedIds.value = [];
+		},
 	});
 }
 

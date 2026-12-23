@@ -83,12 +83,18 @@ final class DashboardAnalyticsService
         $tenant = Tenant::query()->find($tenantId);
         $crmSlug = $tenant ? CrmApiClientResolver::slugForTenant($tenant) : '';
         $isMyCrmSync = $tenant && CrmApiClientResolver::isMyCrmSyncTenant($tenant);
+        $isAdmin = $user->isTenantAdmin();
+        $ownUserId = $isAdmin ? null : (int) $user->id;
 
         $callQuery = $this->callLogsInPeriod(
             CallLog::query()->forTenantId($tenantId),
             $start,
             $end,
         );
+
+        if ($ownUserId !== null) {
+            $callQuery->where('user_id', (string) $ownUserId);
+        }
 
         $totalCalls = (clone $callQuery)->count();
         $totalDuration = (int) (clone $callQuery)->sum('duration_sec');
@@ -110,7 +116,7 @@ final class DashboardAnalyticsService
 
         $callsOverTime = $this->callsGroupedByDay($callQuery, $start, $end);
 
-        $topUsers = $this->topUsersByCalls($callQuery);
+        $topUsers = $isAdmin ? $this->topUsersByCalls($callQuery) : [];
 
         $topNumbers = (clone $callQuery)
             ->selectRaw('COALESCE(phone_e164, phone_raw) as phone, COUNT(*) as count')
@@ -127,15 +133,19 @@ final class DashboardAnalyticsService
             ->map(fn ($row) => ['phone' => (string) $row->phone, 'count' => (int) $row->count])
             ->all();
 
-        $recordingStats = $this->recordingStatsForTenant($tenantId, $start, $end, $totalCalls);
+        $recordingQuery = CallRecording::query()->where('tenant_id', $tenantId);
+        if ($ownUserId !== null) {
+            $recordingQuery->where('user_id', $ownUserId);
+        }
+
+        $recordingStats = $this->recordingStatsForTenant($tenantId, $start, $end, $totalCalls, $callQuery, $ownUserId);
         $sentiment = $this->sentimentBreakdown(
-            CallRecording::query()->where('tenant_id', $tenantId),
+            clone $recordingQuery,
             $start,
             $end,
         );
 
-        $recentRecordings = CallRecording::query()
-            ->where('tenant_id', $tenantId)
+        $recentRecordings = (clone $recordingQuery)
             ->whereBetween('created_at', [$start, $end])
             ->with('user:id,name')
             ->orderByDesc('created_at')
@@ -152,12 +162,13 @@ final class DashboardAnalyticsService
             ])
             ->all();
 
-        $contacts = $isMyCrmSync
+        $contacts = $isMyCrmSync && $isAdmin
             ? $this->myCrmSyncContactStats($tenantId, $start, $end, $callQuery)
             : null;
 
         return [
             'scope' => 'tenant',
+            'viewer' => $isAdmin ? 'tenant_admin' : 'tenant_user',
             'period' => $period,
             'period_label' => $this->periodLabel($period),
             'summary' => [
@@ -273,6 +284,7 @@ final class DashboardAnalyticsService
     {
         return [
             'scope' => 'tenant',
+            'viewer' => 'tenant_user',
             'period' => $period,
             'period_label' => $this->periodLabel($period),
             'summary' => [],
@@ -370,13 +382,24 @@ final class DashboardAnalyticsService
     }
 
     /**
+     * @param  Builder<CallLog>  $callQuery
      * @return array<string, int|float|null>
      */
-    private function recordingStatsForTenant(int $tenantId, Carbon $start, Carbon $end, int $totalCalls): array
-    {
+    private function recordingStatsForTenant(
+        int $tenantId,
+        Carbon $start,
+        Carbon $end,
+        int $totalCalls,
+        Builder $callQuery,
+        ?int $ownUserId = null,
+    ): array {
         $recordingQuery = CallRecording::query()
             ->where('tenant_id', $tenantId)
             ->whereBetween('created_at', [$start, $end]);
+
+        if ($ownUserId !== null) {
+            $recordingQuery->where('user_id', $ownUserId);
+        }
 
         $total = (clone $recordingQuery)->count();
         $totalDuration = (int) (clone $recordingQuery)->sum('duration_sec');
@@ -391,11 +414,7 @@ final class DashboardAnalyticsService
             ->where('status', CallRecording::STATUS_FAILED)
             ->count();
 
-        $callsWithRecordings = $this->callsWithRecordingsCount(
-            CallLog::query()->forTenantId($tenantId),
-            $start,
-            $end,
-        );
+        $callsWithRecordings = $this->callsWithRecordingsCount($callQuery, $start, $end);
 
         return [
             'total' => $total,

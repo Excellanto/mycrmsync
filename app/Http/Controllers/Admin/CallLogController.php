@@ -8,9 +8,11 @@ use App\Models\CallRecording;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\CallLog\CallLogRelatedMediaService;
+use App\Support\ApplicationCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -115,6 +117,7 @@ class CallLogController extends Controller
             'users' => $usersQuery->get(),
             'directions' => ['INCOMING', 'OUTGOING', 'MISSED', 'UNKNOWN'],
             'canDelete' => $user->canDeleteCallLogs(),
+            'canBulkDelete' => $user->canBulkDeleteCallLogs(),
         ]);
     }
 
@@ -122,17 +125,50 @@ class CallLogController extends Controller
     {
         $this->authorize('delete', $callLog);
 
-        CallRecording::query()
-            ->where('call_log_id', $callLog->id)
-            ->delete();
-
-        $callLog->delete();
+        $callLog->loadMissing('user:id,tenant_id');
+        $this->deleteCallLogs(collect([$callLog]));
 
         return redirect()
-            ->route('admin.call-logs.index', $request->only([
-                'tenant_id', 'user_id', 'phone', 'contact', 'direction', 'start_date', 'end_date', 'has_recording', 'page',
-            ]))
+            ->route('admin.call-logs.index', $this->indexQueryParams($request))
             ->with('success', 'Call log deleted successfully.');
+    }
+
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $this->authorize('deleteAny', CallLog::class);
+
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['required', 'uuid', 'distinct'],
+        ]);
+
+        /** @var User $user */
+        $user = Auth::user();
+
+        $query = CallLog::query()
+            ->with('user:id,tenant_id')
+            ->whereIn('id', $validated['ids']);
+
+        if (! $user->isMaster()) {
+            $query->forTenantId((int) $user->tenant_id);
+        }
+
+        $logs = $query->get();
+
+        if ($logs->isEmpty()) {
+            return redirect()
+                ->route('admin.call-logs.index', $this->indexQueryParams($request))
+                ->with('error', 'No call logs were deleted.');
+        }
+
+        $deleted = $this->deleteCallLogs($logs);
+        $message = $deleted === 1
+            ? '1 call log deleted successfully.'
+            : "{$deleted} call logs deleted successfully.";
+
+        return redirect()
+            ->route('admin.call-logs.index', $this->indexQueryParams($request))
+            ->with('success', $message);
     }
 
     public function recordings(CallLog $callLog): JsonResponse
@@ -154,6 +190,49 @@ class CallLogController extends Controller
             'recordings' => $media,
             'media' => $media,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function indexQueryParams(Request $request): array
+    {
+        return $request->only([
+            'tenant_id', 'user_id', 'phone', 'contact', 'direction', 'start_date', 'end_date', 'has_recording', 'page',
+        ]);
+    }
+
+    /**
+     * @param  Collection<int, CallLog>  $logs
+     */
+    private function deleteCallLogs(Collection $logs): int
+    {
+        if ($logs->isEmpty()) {
+            return 0;
+        }
+
+        $ids = $logs->pluck('id')->all();
+        $tenantIds = $logs
+            ->map(fn (CallLog $log) => $log->user?->tenant_id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        CallRecording::query()
+            ->whereIn('call_log_id', $ids)
+            ->delete();
+
+        CallLog::query()
+            ->whereIn('id', $ids)
+            ->delete();
+
+        foreach ($tenantIds as $tenantId) {
+            ApplicationCache::forgetDashboardForTenant((int) $tenantId);
+        }
+
+        ApplicationCache::bumpDashboardMaster();
+
+        return count($ids);
     }
 
     /**

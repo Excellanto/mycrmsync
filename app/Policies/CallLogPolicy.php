@@ -43,4 +43,9 @@ class CallLogPolicy
         return $callLog->user !== null
             && (int) $callLog->user->tenant_id === (int) $user->tenant_id;
     }
+
+    public function deleteAny(User $user): bool
+    {
+        return $user->canBulkDeleteCallLogs();
+    }
 }

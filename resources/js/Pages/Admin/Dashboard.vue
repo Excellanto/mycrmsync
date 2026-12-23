@@ -229,7 +229,7 @@
 
 			<div class="mb-4 flex flex-wrap items-center justify-between gap-4">
 				<div>
-					<h2 class="text-lg font-semibold text-gray-900">Calls</h2>
+					<h2 class="text-lg font-semibold text-gray-900">{{ isTenantUserViewer ? 'Your calls' : 'Calls' }}</h2>
 					<p class="text-sm text-gray-500">{{ analytics.period_label }}</p>
 				</div>
 				<div class="flex rounded-lg border border-gray-200 bg-white p-1 shadow-sm">
@@ -279,8 +279,8 @@
 				</DashboardSection>
 			</div>
 
-			<div class="mt-4 grid gap-4 lg:grid-cols-2">
-				<DashboardSection title="Top users by calls">
+			<div class="mt-4 grid gap-4" :class="isTenantUserViewer ? '' : 'lg:grid-cols-2'">
+				<DashboardSection v-if="!isTenantUserViewer" title="Top users by calls">
 					<KeyValueList
 						:items="analytics.top_users.map((u) => ({ label: u.name, count: u.count }))"
 						empty-text="No calls in this period."
@@ -443,6 +443,8 @@ const props = defineProps({
 	period: { type: String, default: '30d' },
 	reminders: { type: Array, default: () => [] },
 });
+
+const isTenantUserViewer = computed(() => (props.analytics?.viewer || props.analytics?.work?.viewer) === 'tenant_user');
 
 const reminderRows = ref([...(props.reminders || [])]);
 const reminderError = ref('');

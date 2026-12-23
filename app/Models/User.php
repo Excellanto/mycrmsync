@@ -99,4 +99,12 @@ class User extends Authenticatable
     {
         return $this->can('call-logs.delete') && ! $this->allowsRule('call-logs.hide_delete');
     }
+
+    /**
+     * Super Admin and Tenant Admin may delete multiple call logs at once.
+     */
+    public function canBulkDeleteCallLogs(): bool
+    {
+        return ($this->isMaster() || $this->isTenantAdmin()) && $this->canDeleteCallLogs();
+    }
 }
